@@ -1,0 +1,795 @@
+{
+ "1.10": {
+  "f": "assets/voce/n1_10.mp3",
+  "e": 9.86,
+  "l": [
+   0.03,
+   3.52,
+   6.84
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "2.4": {
+  "f": "assets/voce/n2_4.mp3",
+  "e": 10.06,
+  "l": [
+   0.03,
+   3.6,
+   6.9
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "1.16": {
+  "f": "assets/voce/n1_16.mp3",
+  "e": 10.54,
+  "l": [
+   0.03,
+   3.64,
+   7.06
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "1.13": {
+  "f": "assets/voce/n1_13.mp3",
+  "e": 10.61,
+  "l": [
+   0.03,
+   3.76,
+   6.94
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "2.1": {
+  "f": "assets/voce/n2_1.mp3",
+  "e": 11.59,
+  "l": [
+   0.03,
+   4.41,
+   7.68
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.1": {
+  "f": "assets/voce/n3_1.mp3",
+  "e": 9.55,
+  "l": [
+   0.03,
+   3.22,
+   6.26
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.4": {
+  "f": "assets/voce/n3_4.mp3",
+  "e": 10.56,
+  "l": [
+   0.03,
+   3.52,
+   6.56
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "2.7": {
+  "f": "assets/voce/n2_7.mp3",
+  "e": 11.64,
+  "l": [
+   0.03,
+   4.96,
+   8.41
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.7": {
+  "f": "assets/voce/n3_7.mp3",
+  "e": 11.78,
+  "l": [
+   0.03,
+   3.52,
+   7.54
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.10": {
+  "f": "assets/voce/n3_10.mp3",
+  "e": 11.47,
+  "l": [
+   0.03,
+   3.19,
+   6.61
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.13": {
+  "f": "assets/voce/n3_13.mp3",
+  "e": 10.87,
+  "l": [
+   0.03,
+   3.73,
+   7.3
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.16": {
+  "f": "assets/voce/n3_16.mp3",
+  "e": 10.82,
+  "l": [
+   0.03,
+   3.98,
+   7.29
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.22": {
+  "f": "assets/voce/n3_22.mp3",
+  "e": 10.46,
+  "l": [
+   0.03,
+   3.71,
+   7.23
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.25": {
+  "f": "assets/voce/n3_25.mp3",
+  "e": 11.93,
+  "l": [
+   0.03,
+   3.98,
+   7.71
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.28": {
+  "f": "assets/voce/n3_28.mp3",
+  "e": 10.94,
+  "l": [
+   0.03,
+   4.08,
+   7.71
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.19": {
+  "f": "assets/voce/n3_19.mp3",
+  "e": 11.09,
+  "l": [
+   0.03,
+   3.52,
+   7.59
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.34": {
+  "f": "assets/voce/n3_34.mp3",
+  "e": 10.46,
+  "l": [
+   0.03,
+   3.67,
+   6.82
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "3.82": {
+  "f": "assets/voce/n3_82.mp3",
+  "e": 11.74,
+  "l": [
+   0.03,
+   3.45,
+   7.27
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "4.88": {
+  "f": "assets/voce/n4_88.mp3",
+  "e": 10.87,
+  "l": [
+   0.03,
+   3.1,
+   6.49
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "4.79": {
+  "f": "assets/voce/n4_79.mp3",
+  "e": 10.34,
+  "l": [
+   0.03,
+   3.32,
+   6.34
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "4.34": {
+  "f": "assets/voce/n4_34.mp3",
+  "e": 11.23,
+  "l": [
+   0.03,
+   4.11,
+   7.96
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "4.106": {
+  "f": "assets/voce/n4_106.mp3",
+  "e": 10.46,
+  "l": [
+   0.03,
+   3.42,
+   6.77
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.40": {
+  "f": "assets/voce/n5_40.mp3",
+  "e": 11.02,
+  "l": [
+   0.03,
+   3.38,
+   7.67
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.31": {
+  "f": "assets/voce/n5_31.mp3",
+  "e": 10.9,
+  "l": [
+   0.03,
+   4.02,
+   7.42
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "4.130": {
+  "f": "assets/voce/n4_130.mp3",
+  "e": 10.51,
+  "l": [
+   0.03,
+   3.55,
+   7.16
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.58": {
+  "f": "assets/voce/n5_58.mp3",
+  "e": 11.14,
+  "l": [
+   0.03,
+   3.8,
+   7.3
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "6.34": {
+  "f": "assets/voce/n6_34.mp3",
+  "e": 11.52,
+  "l": [
+   0.03,
+   3.74,
+   8.03
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.136": {
+  "f": "assets/voce/n5_136.mp3",
+  "e": 10.85,
+  "l": [
+   0.03,
+   3.45,
+   7.36
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.103": {
+  "f": "assets/voce/n5_103.mp3",
+  "e": 11.33,
+  "l": [
+   0.03,
+   3.71,
+   7.13
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "5.121": {
+  "f": "assets/voce/n5_121.mp3",
+  "e": 11.57,
+  "l": [
+   0.03,
+   3.89,
+   7.16
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "6.52": {
+  "f": "assets/voce/n6_52.mp3",
+  "e": 10.54,
+  "l": [
+   0.03,
+   3.52,
+   6.77
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "6.73": {
+  "f": "assets/voce/n6_73.mp3",
+  "e": 11.88,
+  "l": [
+   0.03,
+   3.99,
+   8.12
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.1": {
+  "f": "assets/voce/n7_1.mp3",
+  "e": 11.18,
+  "l": [
+   0.03,
+   3.66,
+   7.13
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "6.94": {
+  "f": "assets/voce/n6_94.mp3",
+  "e": 10.97,
+  "l": [
+   0.03,
+   4.38,
+   7.75
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.25": {
+  "f": "assets/voce/n7_25.mp3",
+  "e": 10.97,
+  "l": [
+   0.03,
+   3.44,
+   7.38
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.7": {
+  "f": "assets/voce/n7_7.mp3",
+  "e": 11.5,
+  "l": [
+   0.03,
+   3.55,
+   7.9
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.46": {
+  "f": "assets/voce/n7_46.mp3",
+  "e": 11.54,
+  "l": [
+   0.03,
+   3.86,
+   7.84
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.28": {
+  "f": "assets/voce/n7_28.mp3",
+  "e": 13.63,
+  "l": [
+   0.03,
+   4.08,
+   7.93
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.106": {
+  "f": "assets/voce/n7_106.mp3",
+  "e": 10.92,
+  "l": [
+   0.03,
+   3.26,
+   7.38
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.61": {
+  "f": "assets/voce/n7_61.mp3",
+  "e": 11.3,
+  "l": [
+   0.03,
+   4.44,
+   7.99
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.109": {
+  "f": "assets/voce/n7_109.mp3",
+  "e": 11.59,
+  "l": [
+   0.03,
+   3.74,
+   7.36
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "7.112": {
+  "f": "assets/voce/n7_112.mp3",
+  "e": 10.9,
+  "l": [
+   0.03,
+   3.6,
+   7.29
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "8.4": {
+  "f": "assets/voce/n8_4.mp3",
+  "e": 10.42,
+  "l": [
+   0.03,
+   3.54,
+   6.9
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "8.67": {
+  "f": "assets/voce/n8_67.mp3",
+  "e": 12.26,
+  "l": [
+   0.03,
+   4.77,
+   8.1
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "8.70": {
+  "f": "assets/voce/n8_70.mp3",
+  "e": 11.14,
+  "l": [
+   0.03,
+   4.45,
+   7.73
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "8.61": {
+  "f": "assets/voce/n8_61.mp3",
+  "e": 11.11,
+  "l": [
+   0.03,
+   3.93,
+   7.59
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "9.88": {
+  "f": "assets/voce/n9_88.mp3",
+  "e": 11.09,
+  "l": [
+   0.02,
+   3.47,
+   6.91
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "9.118": {
+  "f": "assets/voce/n9_118.mp3",
+  "e": 10.42,
+  "l": [
+   0.03,
+   3.44,
+   7.0
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "8.19": {
+  "f": "assets/voce/n8_19.mp3",
+  "e": 11.86,
+  "l": [
+   0.03,
+   4.28,
+   8.25
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "9.127": {
+  "f": "assets/voce/n9_127.mp3",
+  "e": 11.88,
+  "l": [
+   0.03,
+   3.83,
+   8.39
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "10.34": {
+  "f": "assets/voce/n10_34.mp3",
+  "e": 10.75,
+  "l": [
+   0.03,
+   3.63,
+   7.27
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "10.13": {
+  "f": "assets/voce/n10_13.mp3",
+  "e": 10.42,
+  "l": [
+   0.03,
+   3.52,
+   7.04
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "11.7": {
+  "f": "assets/voce/n11_7.mp3",
+  "e": 11.86,
+  "l": [
+   0.03,
+   4.4,
+   8.22
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "10.31": {
+  "f": "assets/voce/n10_31.mp3",
+  "e": 11.98,
+  "l": [
+   0.03,
+   5.14,
+   8.38
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "12.46": {
+  "f": "assets/voce/n12_46.mp3",
+  "e": 10.97,
+  "l": [
+   0.03,
+   4.08,
+   7.49
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "12.11": {
+  "f": "assets/voce/n12_11.mp3",
+  "e": 10.54,
+  "l": [
+   0.03,
+   3.68,
+   6.97
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "13.10": {
+  "f": "assets/voce/n13_10.mp3",
+  "e": 10.56,
+  "l": [
+   0.03,
+   3.57,
+   7.01
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "14.28": {
+  "f": "assets/voce/n14_28.mp3",
+  "e": 11.04,
+  "l": [
+   0.03,
+   4.37,
+   7.65
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "14.49": {
+  "f": "assets/voce/n14_49.mp3",
+  "e": 11.83,
+  "l": [
+   0.03,
+   3.92,
+   7.1
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "17.1": {
+  "f": "assets/voce/n17_1.mp3",
+  "e": 10.87,
+  "l": [
+   0.03,
+   3.36,
+   7.1
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "15.28": {
+  "f": "assets/voce/n15_28.mp3",
+  "e": 11.62,
+  "l": [
+   0.03,
+   3.51,
+   6.71
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "18.1": {
+  "f": "assets/voce/n18_1.mp3",
+  "e": 10.46,
+  "l": [
+   0.03,
+   3.68,
+   7.03
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "21.7": {
+  "f": "assets/voce/n21_7.mp3",
+  "e": 9.89,
+  "l": [
+   0.03,
+   3.23,
+   6.52
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "21.52": {
+  "f": "assets/voce/n21_52.mp3",
+  "e": 12.26,
+  "l": [
+   0.03,
+   3.55,
+   7.55
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "23.64": {
+  "f": "assets/voce/n23_64.mp3",
+  "e": 11.52,
+  "l": [
+   0.03,
+   4.0,
+   8.25
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "26.118": {
+  "f": "assets/voce/n26_118.mp3",
+  "e": 10.3,
+  "l": [
+   0.03,
+   3.23,
+   6.62
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "28.139": {
+  "f": "assets/voce/n28_139.mp3",
+  "e": 14.23,
+  "l": [
+   0.03,
+   3.41,
+   7.22,
+   10.85
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "32.22": {
+  "f": "assets/voce/n32_22.mp3",
+  "e": 11.23,
+  "l": [
+   0.03,
+   3.93,
+   7.57
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "33.13": {
+  "f": "assets/voce/n33_13.mp3",
+  "e": 10.46,
+  "l": [
+   0.03,
+   3.57,
+   6.95
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "31.142": {
+  "f": "assets/voce/n31_142.mp3",
+  "e": 13.87,
+  "l": [
+   0.03,
+   3.36,
+   7.06,
+   10.98
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "33.118": {
+  "f": "assets/voce/n33_118.mp3",
+  "e": 11.02,
+  "l": [
+   0.03,
+   4.29,
+   7.68
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "33.73": {
+  "f": "assets/voce/n33_73.mp3",
+  "e": 13.25,
+  "l": [
+   0.03,
+   4.24,
+   8.28
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.10": {
+  "f": "assets/voce/n34_10.mp3",
+  "e": 10.87,
+  "l": [
+   0.03,
+   3.98,
+   7.36
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.1": {
+  "f": "assets/voce/n34_1.mp3",
+  "e": 12.07,
+  "l": [
+   0.03,
+   3.57,
+   7.38
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.28": {
+  "f": "assets/voce/n34_28.mp3",
+  "e": 10.85,
+  "l": [
+   0.03,
+   3.34,
+   7.25
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.61": {
+  "f": "assets/voce/n34_61.mp3",
+  "e": 11.09,
+  "l": [
+   0.03,
+   3.23,
+   7.27
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.67": {
+  "f": "assets/voce/n34_67.mp3",
+  "e": 11.52,
+  "l": [
+   0.03,
+   4.06,
+   7.81
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.64": {
+  "f": "assets/voce/n34_64.mp3",
+  "e": 11.18,
+  "l": [
+   0.03,
+   3.67,
+   7.1
+  ],
+  "voce": "it-IT-DiegoNeural"
+ },
+ "34.136": {
+  "f": "assets/voce/n34_136.mp3",
+  "e": 14.88,
+  "l": [
+   0.03,
+   4.09,
+   7.16,
+   11.33
+  ],
+  "voce": "it-IT-DiegoNeural"
+ }
+}

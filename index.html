@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0c0706">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dante · Inferno — Il Cammino</title>
+<link rel="stylesheet" href="css/gioco.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="gioco"></canvas>
+<canvas id="c3d"></canvas>
+<div id="vignetta"></div>
+<div id="lampo"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="via">
+  <div id="zona">
+    <div id="zlabel">INFERNO · PRIMA CANTICA</div>
+    <div id="znome">ANTINFERNO</div>
+    <div id="zsub">Canto III</div>
+    <svg class="div" width="210" height="10" viewBox="0 0 210 10"><path d="M0 5H92M118 5H210" stroke="#8a6a3a" stroke-width="1"/><path d="M105 0L111 5L105 10L99 5Z" fill="#d8a850"/></svg>
+    <div id="vita"><div class="barra"><i id="vitafill"></i><s></s></div><span id="vitatxt">100</span><span id="pozioni" title="Pozioni magiche (Q)"></span></div>
+    <div id="conti"><span>Lapidi <b id="lapn">0/0</b></span><span>Manufatti <b id="mann">0/0</b></span></div>
+  </div>
+  <div id="orologio"><div id="tempo">99:00</div><small>TEMPO</small></div>
+  <div id="destra">
+    <div id="punteggio"><small>PUNTI</small><b id="punti">0</b></div>
+    <div id="bottoni">
+      <button data-ui="canti" title="Leggi i canti (L)"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z M20 4h-4a3 3 0 0 0-3 3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 20V7a3 3 0 0 1 3-3h3v14h-6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><i>L</i></button>
+      <button data-ui="mappa" title="Mappa (M)"><svg viewBox="0 0 24 24"><path d="M3 5l12 0-3 6 6 0-6 9" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="12" cy="5" rx="9" ry="2.2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><i>M</i></button>
+      <button data-ui="pausa" title="Pausa (Esc)"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.2" height="14" fill="currentColor"/><rect x="13.8" y="5" width="3.2" height="14" fill="currentColor"/></svg><i>ESC</i></button>
+    </div>
+  </div>
+  <div id="spadaind"><svg viewBox="0 0 24 24"><path d="M19 3l-9 9M6 14l4 4M4 20l3-3M8 12l4 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>SPADA</span></div>
+</div>
+<div id="msg"></div>
+<div id="banner"></div>
+<div id="toasts"></div>
+<div id="prompt"></div>
+<div id="volanti"></div>
+<div id="bossbar" class="via"><div id="bossnome"></div><div class="bbarra"><i id="bosschip"></i><i id="bossfill"></i><s></s></div></div>
+<div id="bosstit"></div>
+
+<!-- i versi e i dialoghi vanno nella box di engine/dialogo.js -->
+
+<!-- ============ SCHERMATE ============ -->
+<div id="avvio" class="schermo">
+  <div class="logo"><small>DANTE ALIGHIERI · DIVINA COMMEDIA</small><b>INFERNO</b><span>il cammino</span><svg class="fregio" viewBox="0 0 420 22"><path d="M10 11H180M240 11H410" stroke="#b88848" stroke-width="1"/><path d="M0 11l8-4v8zM420 11l-8-4v8z" fill="#b88848"/><path d="M210 1l10 10-10 10-10-10z" fill="#e4c27a"/><path d="M210 5l6 6-6 6-6-6z" fill="#401008"/><circle cx="210" cy="11" r="2.4" fill="#ff6a28"/><path d="M186 11l8-4v8zM234 11l-8-4v8z" fill="#e4c27a"/></svg></div>
+  <button class="grande" id="entra">Entra</button>
+  <p class="nota">Tocca o premi un tasto. Si consigliano le cuffie.</p>
+</div>
+
+<div id="intro" class="via">
+  <div id="carica"><div class="bar"><i></i></div><span>Preparo l’Inferno…</span></div>
+  <button id="salta" class="via">Entra nell’Inferno ›</button>
+</div>
+
+<div id="menu" class="schermo via">
+  <div class="logo"><small>DANTE ALIGHIERI · DIVINA COMMEDIA</small><b>INFERNO</b><span>il cammino</span><svg class="fregio" viewBox="0 0 420 22"><path d="M10 11H180M240 11H410" stroke="#b88848" stroke-width="1"/><path d="M0 11l8-4v8zM420 11l-8-4v8z" fill="#b88848"/><path d="M210 1l10 10-10 10-10-10z" fill="#e4c27a"/><path d="M210 5l6 6-6 6-6-6z" fill="#401008"/><circle cx="210" cy="11" r="2.4" fill="#ff6a28"/><path d="M186 11l8-4v8zM234 11l-8-4v8z" fill="#e4c27a"/></svg></div>
+  <div class="voci">
+    <button data-menu="continua">Continua il cammino</button>
+    <button data-menu="nuova">Nuova partita</button>
+    <button data-menu="comandi">Comandi</button>
+    <button data-menu="impostazioni">Impostazioni</button>
+    <button data-menu="classifica">Classifica</button>
+  </div>
+  <p class="nota" id="menunota"></p>
+</div>
+
+<div id="comandi" class="pannello via">
+  <h2>Comandi</h2>
+  <div class="due">
+    <div><h3>Tastiera</h3>
+      <p><b class="k" data-k="move">← → ↑ ↓</b> camminare, saltare, aggrapparsi, scendere</p>
+      <p><b class="k" data-k="corri">SHIFT</b> tenuto premuto: correre (e saltare lontano)</p>
+      <p><b class="k" data-k="azione">BARRA</b> raccogliere, leggere · altrimenti colpire (premi di nuovo: combo di tre colpi)</p>
+      <p><b class="k">↑</b>+<b class="k" data-k="azione">BARRA</b> colpo in alto · in aria <b class="k">↓</b>+<b class="k" data-k="azione">BARRA</b> colpo in giù: rimbalzi su nemici e spuntoni</p>
+      <p><b class="k" data-k="spada">INVIO</b> impugnare / riporre la spada · <b class="k">↑</b> con la spada in pugno: parare</p>
+      <p>Para <b>all’ultimo istante</b>: parata perfetta, il tempo rallenta, il nemico resta stordito e il colpo che segue vale triplo.</p>
+      <p><b class="k" data-k="mappa">M</b> mappa dell’imbuto &nbsp; <b class="k" data-k="canti">L</b> leggere i canti &nbsp; <b class="k">ESC</b> pausa</p>
+    </div>
+    <div><h3>Come si gioca</h3>
+      <p>Attraversa ogni cerchio nel minor tempo possibile: hai al massimo <b>99 minuti</b> per tutto l’Inferno.</p>
+      <p>Punti: <b>nemici abbattuti</b> e <b>manufatti</b> trovati (anche nei vicoli ciechi). Ogni colpo ricevuto e ogni caduta tolgono punti.</p>
+      <p>Le <b>lapidi</b> aprono porte, ponti e passaggi: rispondi alla domanda sul Canto. Se sbagli la lapide si richiude per qualche secondo; Virgilio può darti un consiglio.</p>
+      <p>I <b>guardiani</b> dei cerchi chiudono l’arena col fuoco: para (↑) i loro colpi, taglia o respingi globi e onde, colpisci quando barcollano.</p>
+      <p>Da un bordo alto <b>appenditi</b> (↓) e lasciati cadere: si cade di meno. L’<b>acqua</b> ridà energia.</p>
+    </div>
+  </div>
+  <button class="chiudi">Chiudi</button>
+</div>
+
+<div id="impostazioni" class="pannello via">
+  <h2>Impostazioni</h2>
+  <div class="riga"><span>Movimento</span><div class="scelta"><button data-schema="frecce">Frecce</button><button data-schema="wasd">W A S D</button></div></div>
+  <div class="riga"><span>Azione / colpo</span><button class="tasto" data-tasto="azione"></button></div>
+  <div class="riga"><span>Spada</span><button class="tasto" data-tasto="spada"></button></div>
+  <div class="riga"><span>Corri (tenuto)</span><button class="tasto" data-tasto="corri"></button></div>
+  <div class="riga"><span>Bevi una pozione</span><button class="tasto" data-tasto="pozione"></button></div>
+  <div class="riga"><span>Virgilio: aspetta / seguimi</span><button class="tasto" data-tasto="guida"></button></div>
+  <div class="riga"><span>Mappa</span><button class="tasto" data-tasto="mappa"></button></div>
+  <div class="riga"><span>Leggi i canti</span><button class="tasto" data-tasto="canti"></button></div>
+  <div class="riga"><span>Volume generale</span><input type="range" min="0" max="1" step="0.05" data-vol="master"></div>
+  <div class="riga"><span>Effetti</span><input type="range" min="0" max="1" step="0.05" data-vol="effetti"></div>
+  <div class="riga"><span>Ambiente</span><input type="range" min="0" max="1" step="0.05" data-vol="ambiente"></div>
+  <div class="riga"><span>Comandi sullo schermo</span><div class="scelta"><button data-touch="auto">Auto</button><button data-touch="si">Sì</button><button data-touch="no">No</button></div></div>
+  <p class="nota" id="notatasti">Clicca su un tasto e premi quello nuovo.</p>
+  <button class="chiudi">Chiudi</button>
+</div>
+
+<div id="classifica" class="pannello via"><h2>Classifica</h2><ol id="classlista"></ol><button class="chiudi">Chiudi</button></div>
+
+<div id="pausa" class="pannello via">
+  <h2>Pausa</h2>
+  <div class="voci">
+    <button data-pausa="riprendi">Riprendi</button>
+    <button data-pausa="comandi">Comandi</button>
+    <button data-pausa="impostazioni">Impostazioni</button>
+    <button data-pausa="menu">Torna al menu</button>
+  </div>
+  <p class="nota">In pausa il tempo si ferma.</p>
+</div>
+
+<div id="quiz" class="via">
+  <div class="qtesta"><span id="qlap">LAPIDE I</span><span id="qverso"></span></div>
+  <div id="qdom"></div>
+  <div id="qrisp"></div>
+  <div id="qaiuto"></div>
+  <div id="qpiede"><button id="qchiedi"><b>V</b>Chiedi a Virgilio</button><span id="qnota">Rispondi quando vuoi. Se sbagli la lapide si richiude per qualche secondo.</span></div>
+</div>
+
+<div id="lettore" class="pannello largo via">
+  <h2 id="ltit">Canto</h2>
+  <div id="lcorpo"></div>
+  <div class="lpiede"><button id="ltutto">Ascolta tutto</button><button class="chiudi">Chiudi (L)</button></div>
+</div>
+
+<div id="mappa" class="via">
+  <div id="mtesta"><b id="mtit">L’IMBUTO INFERNALE</b><small id="msub"></small></div>
+  <div id="m3d"></div>
+  <div id="m2dbox"><canvas id="m2d"></canvas><div id="mleg"><span class="d">Dante</span><span class="l">Lapide</span><span class="r">Risolta</span><span class="u">Uscita</span><span class="b">Braciere</span></div></div>
+  <button class="chiudi">Chiudi (M)</button>
+</div>
+
+<div id="morte" class="via">
+  <div class="mtit">DANTE RISORGE</div>
+  <div class="mcausa" id="mcausa"></div>
+  <div class="mbar"><i id="mfill"></i></div>
+  <div class="mnota">Il tempo continua a scorrere</div>
+</div>
+
+<div id="carta" class="via"><small id="cetich"></small><b id="cnome"></b><span id="csotto"></span><p id="ctesto"></p><button id="cvai" class="via">Continua ›</button></div>
+
+<div id="lucifero" class="via">
+  <div id="ludom"></div>
+  <div id="lunota">Scegli l’ala con la risposta giusta.</div>
+  <div id="luaiuto"></div>
+</div>
+
+<div id="fine" class="pannello largo via">
+  <h2 id="ftit">Fine</h2>
+  <div id="fcorpo"></div>
+  <div class="voci"><button id="fmenu">Torna al menu</button></div>
+</div>
+
+<div id="ruota" class="via"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="#e0bc70" stroke-width="3"/><path d="M50 38a18 18 0 0 1-18 18" fill="none" stroke="#e0bc70" stroke-width="3"/><path d="M28 58l4-2-2-4" fill="none" stroke="#e0bc70" stroke-width="3"/></svg><p>Ruota il telefono in orizzontale</p></div>
+
+<!-- ============ COMANDI TOUCH ============ -->
+<div id="touch" class="via">
+  <div class="croce">
+    <button data-az="up" class="su"><svg viewBox="0 0 24 24"><path d="M12 6l7 9H5z" fill="currentColor"/></svg></button>
+    <button data-az="left" class="sx"><svg viewBox="0 0 24 24"><path d="M6 12l9-7v14z" fill="currentColor"/></svg></button>
+    <button data-az="right" class="dx"><svg viewBox="0 0 24 24"><path d="M18 12l-9-7v14z" fill="currentColor"/></svg></button>
+    <button data-az="down" class="giu"><svg viewBox="0 0 24 24"><path d="M12 18l7-9H5z" fill="currentColor"/></svg></button>
+  </div>
+  <div class="azioni">
+    <button data-az="spada" data-fisso="1" class="tspada"><span>SPADA</span><small>invio</small></button>
+    <button data-az="azione" data-fisso="1" class="tazione"><span>AZIONE</span><small>barra</small></button>
+    <button data-az="corri" data-fisso="1" class="tcorri"><span>CORRI</span><small>shift</small></button>
+    <button data-az="pozione" data-fisso="1" class="tpozione"><span>POZIONE</span><small>q</small></button>
+    <button data-az="guida" data-fisso="1" class="tguida"><span>VIRGILIO</span><small>g</small></button>
+  </div>
+</div>
+
+<script type="module" src="engine/main.js"></script>
+</body>
+</html>

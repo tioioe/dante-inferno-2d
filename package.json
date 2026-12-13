@@ -1,0 +1,7 @@
+{
+  "name": "dante-inferno-2d",
+  "private": true,
+  "type": "module",
+  "description": "Dante · Inferno — Il Cammino: gioco 2D d'abilità (stile Prince of Persia) sulla Divina Commedia",
+  "scripts": { "start": "node server.cjs" }
+}

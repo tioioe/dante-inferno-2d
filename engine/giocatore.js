@@ -1,0 +1,441 @@
+/* ============================================================
+   giocatore.js — Dante: corsa, salti, aggrappo ai bordi, discesa
+   dai bordi, pareti scalabili, cadute con danno, spada (guardia,
+   fendente, parata), raccolta. Stile Prince of Persia.
+   Coordinate: x = centro, y = piedi. Unità = blocchi.
+   ============================================================ */
+import { clamp, sgn } from './util.js';
+import { POSE, mix, ciclo, insegui } from './figura.js';
+
+export const FIS = {
+  G: 34, VMAX: 24, CORSA: 5.4, PASSO: 2.5, ACC: 42, DEC: 46, ARIA: 7,     // PASSO: senza il tasto CORRI si cammina
+  SALTO_SU: 10.6, SALTO_AVANTI: [3.4, 9.2], SALTO_CORSA: [6.3, 8.8],
+  ALTO: 1.7, BASSO: 1.08, MEZZA: 0.27,
+  MANI: 2.05,           // altezza delle mani sopra i piedi con le braccia alzate
+  APPESO: 1.9,          // piedi sotto il bordo quando si è appesi
+  CADUTA_OK: 3.4, CADUTA_MORTE: 6.6,
+  PARETE_SU: 2.3, PARETE_GIU: 2.7
+};
+
+/* i colpi a terra: durata, istante del colpo, finestra per legare il successivo, slancio in avanti, forza */
+const COLPI = {
+  fendente: { fine: 0.34, colpo: 0.035, lega: 0.13, poi: 'rovescio', slancio: 2.4, durSl: 0.09, forza: 1, tipo: 'lato', y: 1.1 },
+  rovescio: { fine: 0.34, colpo: 0.04, lega: 0.14, poi: 'caricaAffondo', slancio: 2.0, durSl: 0.09, forza: 1, tipo: 'rovescio', y: 1.25 },
+  affondoD: { fine: 0.44, colpo: 0.05, slancio: 6.2, durSl: 0.12, forza: 2, tipo: 'affondo', y: 1.1, lungo: 1.25 },
+  colpoAlto: { fine: 0.32, colpo: 0.05, slancio: 0.6, durSl: 0.08, forza: 1, tipo: 'su', alto: true },
+  riposta: { fine: 0.42, colpo: 0.04, slancio: 7.5, durSl: 0.1, forza: 3, tipo: 'riposta', y: 1.1, lungo: 1.35 }
+};
+
+export class Giocatore {
+  constructor(g) {
+    this.g = g;                          // contesto di gioco (liv, input, sfx, eventi, nemici)
+    this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.dir = 1;
+    this.hw = FIS.MEZZA; this.hh = FIS.ALTO;
+    this.stato = 'fermo'; this.t = 0; this.aTerra = false;
+    this.spada = false; this.energia = 100; this.max = 100;
+    this.inv = 0; this.apice = 0; this.fase = 0; this.posa = null; this.passi = 0;
+    this.app = null; this.anim = null; this.lampo = 0; this.luce = 0;
+    this.colpoFatto = false; this.morto = false; this.causa = ''; this.parato = 0; this.scia = []; this.nastro = null;
+    this.combo = 0; this.buf = false; this.rinculo = 0; this.riposta = 0; this.attAria = null;   // combattimento alla Hollow Knight
+  }
+  metti(x, y, dir = 1) { this.x = x; this.y = y; this.vx = this.vy = 0; this.dir = dir; this.stato = 'fermo'; this.t = 0; this.spada = false; this.hh = FIS.ALTO; this.morto = false; this.inv = 0; this.app = null; this.anim = null; this.posa = null; this.aTerra = true; }
+  vai(s) { if (s !== 'aria') this.attAria = null; this.stato = s; this.t = 0; }
+
+  /* ---------- collisioni ---------- */
+  urta(x = this.x, y = this.y, hh = this.hh) { return this.g.liv.urtaRett(x - this.hw, y - hh, x + this.hw, y); }
+  muoviX(dx) {
+    if (!dx) return false;
+    const L = this.g.liv; this.x += dx;
+    if (this.urta()) {
+      if (dx > 0) this.x = Math.floor(this.x + this.hw) - this.hw - 1e-4; else this.x = Math.floor(this.x - this.hw) + 1 + this.hw + 1e-4;
+      // se ancora incastrato (caso raro), torna indietro
+      if (this.urta()) this.x -= dx;
+      this.vx = 0; return true;
+    }
+    return false;
+  }
+  muoviY(dy) {
+    if (!dy) return false;
+    this.y += dy;
+    if (this.urta()) {
+      if (dy > 0) this.y = Math.floor(this.y - 1e-6);
+      else this.y = Math.floor(this.y - this.hh) + 1 + this.hh + 1e-4;
+      if (this.urta()) this.y -= dy;
+      this.vy = 0; return true;
+    }
+    return false;
+  }
+  aTerraOra() { return this.g.liv.urtaRett(this.x - this.hw, this.y, this.x + this.hw, this.y + 0.06); }
+
+  /* ---------- bordo afferrabile davanti ---------- */
+  cercaBordo(d) {
+    const L = this.g.liv;
+    const mani = this.y - FIS.MANI;
+    // saltando dritti in su si perdona di più: ci si aggancia anche stando un po' sotto il bordo
+    const verticale = this.stato === 'aria' && this.anim === 'su';
+    const dmin = verticale ? -0.5 : -0.05, dmax = verticale ? 0.6 : 0.34;
+    const fronte = this.x + d * this.hw;
+    const colonne = [...new Set([0.05, 0.3, 0.6, -0.25, -0.5].map(k => Math.floor(fronte + d * k)))];
+    for (let r = Math.floor(mani - 0.5); r <= Math.floor(mani + 0.7); r++) {
+      if (mani < r - 0.4 || mani > r + 0.55) continue;
+      for (const fc of colonne) {
+        if (!L.solido(fc, r) || L.solido(fc, r - 1)) continue;
+        if (L.solido(fc - d, r) || L.solido(fc - d, r - 1)) continue;
+        const muro = d > 0 ? fc : fc + 1;
+        const dist = d > 0 ? muro - fronte : fronte - muro;
+        if (dist > dmax || dist < dmin) continue;
+        // spazio per il corpo appeso
+        const ax = muro - d * (this.hw + 0.04), ay = r + FIS.APPESO;
+        if (L.urtaRett(ax - this.hw, ay - FIS.ALTO, ax + this.hw, ay)) continue;
+        return { muro, r, d, fc };
+      }
+    }
+    return null;
+  }
+  appendi(b) {
+    this.app = b; this.dir = b.d; this.x = b.muro - b.d * (this.hw + 0.04); this.y = b.r + FIS.APPESO;
+    this.vx = this.vy = 0; this.vai('appeso'); this.g.sfx('aggrappa'); this.hh = FIS.ALTO;
+  }
+  puoSalireSu(b) { const L = this.g.liv; return !L.solido(b.fc, b.r - 1) && !L.solido(b.fc, b.r - 2); }
+
+  /* bordo sotto i piedi: per scendere appendendosi */
+  bordoSotto() {
+    const L = this.g.liv, cx = Math.floor(this.x), gy = Math.round(this.y);
+    if (Math.abs(this.y - gy) > 0.05) return null;
+    const lati = [this.dir, -this.dir];
+    for (const s of lati) {
+      // il blocco su cui si sta e il vuoto accanto
+      const tx = s > 0 ? Math.floor(this.x + this.hw - 0.05) : Math.floor(this.x - this.hw + 0.05);
+      const vuoto = tx + s;
+      if (!L.solido(tx, gy) || L.solido(vuoto, gy) || L.solido(vuoto, gy - 1)) continue;
+      const bordoX = s > 0 ? tx + 1 : tx;
+      if (Math.abs(bordoX - this.x) > 0.75) continue;
+      const ax = bordoX + s * (this.hw + 0.04), ay = gy + FIS.APPESO;
+      if (L.urtaRett(ax - this.hw, ay - FIS.ALTO, ax + this.hw, ay)) continue;
+      return { muro: bordoX, r: gy, d: -s, fc: tx };
+    }
+    return null;
+  }
+  /* parete scalabile nel punto */
+  pareteQui(x = this.x, y = this.y) { const L = this.g.liv; return L.scalabile(Math.floor(x), Math.floor(y - 1.0)); }
+
+  /* ---------- danni ---------- */
+  ferisci(danno, daX, causa = 'colpo') {
+    if (this.morto || this.inv > 0 || this.stato === 'risorge') return 'no';
+    const davanti = sgn(daX - this.x) === this.dir;
+    // parata: nei primi 0,12 s è PERFETTA (rallentatore, nemico stordito, risposta pronta); dopo è una parata normale che spinge indietro
+    if (this.stato === 'parata' && this.t < 0.3 && davanti && causa === 'colpo') {
+      const perfetta = this.t < 0.12;
+      this.g.sfx(perfetta ? 'perfetta' : 'parata'); this.parato = 0.26; this.t = Math.min(this.t, 0.1);
+      if (perfetta) this.riposta = 0.75; else this.vx = -this.dir * 2.6;
+      this.g.eventi.parata && this.g.eventi.parata(daX, perfetta);
+      return perfetta ? 'perfetta' : 'parata';
+    }
+    const k = (causa === 'colpo' && !this.spada) ? 1.5 : 1;
+    this.energia -= danno * k; this.inv = 0.8; this.lampo = 0.25;
+    this.g.eventi.danno && this.g.eventi.danno(danno * k, causa);
+    this.g.sfx('ferito');
+    if (this.energia <= 0) { this.muori(causa); return 'morto'; }
+    if (this.aTerra && !['appeso', 'sale', 'scende', 'parete'].includes(this.stato)) { this.vx = -sgn(daX - this.x) * 3; this.vai('colpito'); }
+    return 'ferito';
+  }
+  muori(causa) {
+    if (this.morto) return; this.morto = true; this.energia = 0; this.causa = causa;
+    this.spada = false; this.vai('morto'); this.g.sfx('morte'); this.g.eventi.morte && this.g.eventi.morte(causa);
+  }
+
+  /* ---------- aggiornamento (passo fisso) ---------- */
+  passo(dt) {
+    const I = this.g.input, H = I.held, L = this.g.liv;
+    this.t += dt; if (this.inv > 0) this.inv -= dt; if (this.lampo > 0) this.lampo -= dt; if (this.luce > 0) this.luce -= dt * 3; if (this.parato > 0) this.parato -= dt; if (this.rinculo > 0) this.rinculo -= dt; if (this.riposta > 0) this.riposta -= dt;
+    const asse = (H.right ? 1 : 0) - (H.left ? 1 : 0);
+    const s = this.stato;
+    if (this.g.bloccato || s === 'risorge') { this.fisicaTerra(dt, 0); return; }
+    if (s === 'morto') { this.vx *= 0.9; if (!this.aTerra) this.fisicaAria(dt); return; }
+
+    // ---- azioni a terra senza spada ----
+    if (['fermo', 'corsa', 'accovacciato', 'atterra'].includes(s)) {
+      if (s === 'atterra' && this.t < (this.anim || 0.1)) { this.fisicaTerra(dt, 0); return; }
+      if (I.pressed('spada') && s !== 'accovacciato') { this.vx = 0; this.vai('sguaina'); this.g.sfx('spada'); return; }
+      if (I.pressed('pozione') && this.g.eventi.bevi && this.g.eventi.bevi()) return;
+      if (I.pressed('azione')) {
+        if (this.g.eventi.azione && this.g.eventi.azione()) return;
+        // niente da prendere o leggere: la lama esce e colpisce in un solo gesto
+        if (s !== 'accovacciato') { this.spada = true; this.combo = 0; this.buf = false; this.colpoFatto = false; this.vai(H.up ? 'colpoAlto' : 'carica'); this.g.sfx('spada'); return; }
+      }
+      // scendere: bordo vicino → appendersi; parete sotto → scalare
+      if (H.down && s !== 'atterra') {
+        const fx = Math.floor(this.x + this.dir * 0.6), gy = Math.round(this.y);
+        if (L.scalabile(Math.floor(this.x), gy) || L.scalabile(Math.floor(this.x), gy - 1)) { this.x = Math.floor(this.x) + 0.5; this.vai('parete'); this.vx = 0; return; }
+        if (I.peek('down') || this.t > 0.12) {
+          const b = this.bordoSotto();
+          if (b) { I.pressed('down'); this.anim = { da: [this.x, this.y], b }; this.vx = 0; this.dir = b.d; this.vai('scende'); this.g.sfx('sale'); return; }
+          if (L.scalabile(fx, gy) && !L.solido(fx, gy)) { this.x = fx + 0.5; this.vai('parete'); this.vx = 0; return; }
+        }
+        if (s !== 'accovacciato') this.vai('accovacciato');
+        this.hh = FIS.BASSO; this.fisicaTerra(dt, 0); return;
+      }
+      if (s === 'accovacciato') { if (!this.urta(this.x, this.y, FIS.ALTO)) { this.hh = FIS.ALTO; this.vai('fermo'); } else { this.fisicaTerra(dt, 0); return; } }
+      // salto / salita
+      if (I.pressed('up')) {
+        if (L.scalabile(Math.floor(this.x), Math.floor(this.y - 0.5)) || L.scalabile(Math.floor(this.x), Math.floor(this.y - 1.5))) { this.x = Math.floor(this.x) + 0.5; this.vai('parete'); this.vx = 0; return; }
+        const corre = Math.abs(this.vx) > 3.4;
+        if (corre) { this.vx = FIS.SALTO_CORSA[0] * this.dir; this.vy = -FIS.SALTO_CORSA[1]; this.salta('lungo'); return; }
+        if (asse) { this.dir = asse; this.anim = 'avanti'; } else this.anim = 'su';
+        this.vx = 0; this.vai('slancio'); return;
+      }
+      // corsa (sul ghiaccio si scivola, nel fango si arranca)
+      const suolo = L.tile(Math.floor(this.x), Math.round(this.y));
+      const vbase = this.g.input.corre ? (this.g.input.corre() ? FIS.CORSA : FIS.PASSO) : FIS.CORSA;
+      const presa = suolo === 'I' ? 0.2 : 1, vmax = suolo === '%' ? Math.min(vbase, FIS.CORSA * 0.48) : vbase;
+      if (asse) {
+        if (asse !== this.dir && Math.abs(this.vx) > 2) { this.vx -= sgn(this.vx) * FIS.DEC * 1.4 * presa * dt; }
+        else { this.dir = asse; this.vx = clamp(this.vx + asse * FIS.ACC * presa * dt, -vmax, vmax); }
+        if (Math.abs(this.vx) > vmax) this.vx = sgn(this.vx) * Math.max(vmax, Math.abs(this.vx) - FIS.DEC * dt);
+        if (this.stato !== 'corsa') this.vai('corsa');
+      } else {
+        const v = Math.abs(this.vx) - FIS.DEC * presa * dt; this.vx = v > 0 ? sgn(this.vx) * v : 0;
+        if (this.vx === 0 && this.stato === 'corsa') this.vai('fermo');
+      }
+      this.fisicaTerra(dt, this.vx); return;
+    }
+    if (s === 'slancio') {
+      this.fisicaTerra(dt, 0);
+      if (this.t >= 0.1) {
+        if (this.anim === 'avanti') { this.vx = FIS.SALTO_AVANTI[0] * this.dir; this.vy = -FIS.SALTO_AVANTI[1]; this.salta('avanti'); }
+        else { this.vx = 0; this.vy = -FIS.SALTO_SU; this.salta('su'); }
+      }
+      return;
+    }
+    if (s === 'aria') {
+      // colpi in aria: di lato, in alto (↑), in giù (↓) per rimbalzare su nemici e spuntoni
+      if (I.pressed('azione') && (!this.attAria || this.attAria.t > 0.28)) { this.attAria = { tipo: H.down ? 'giu' : H.up ? 'su' : 'lato', t: 0, fatto: false }; this.g.sfx('fendente'); }
+      if (this.attAria) {
+        const A = this.attAria; A.t += dt;
+        // la lama colpisce per tutta la durata del gesto (0,035–0,2 s): il colpo in giù «aspetta» ciò che c'è sotto
+        if (!A.preso && A.t >= 0.035 && A.t <= 0.2) {
+          const h = A.tipo === 'giu' ? [this.x, this.y + 0.5] : A.tipo === 'su' ? [this.x + this.dir * 0.25, this.y - 2.45] : [this.x + this.dir * 1.0, this.y - 1.15];
+          const r = this.g.eventi.fendente ? this.g.eventi.fendente(h[0], h[1], this.dir, 1, A.tipo, A.fatto) : null;
+          A.fatto = true;
+          if (r) A.preso = true;
+          if (A.tipo === 'giu' && (r || L.tocca(this.x - 0.45, this.y - 0.2, this.x + 0.45, this.y + 1.25, '^') || L.tocca(this.x - 0.45, this.y - 0.2, this.x + 0.45, this.y + 0.9, '~'))) {
+            A.preso = true;
+            this.vy = -12.2; this.apice = this.y; this.g.sfx('pogo'); this.g.eventi.rimbalzo && this.g.eventi.rimbalzo(this.x, this.y + 0.2);
+            if (this.anim === 'lungo') this.anim = 'su';
+          } else if (A.tipo === 'lato' && r && r !== 'parato') this.vx = -this.dir * 3.2;     // il rinculo del colpo
+        }
+        if (A.t >= 0.34) this.attAria = null;
+      }
+      // controllo in volo leggero
+      if (asse && this.anim !== 'lungo') this.vx = clamp(this.vx + asse * FIS.ARIA * dt, -FIS.CORSA, FIS.CORSA);
+      if (asse && asse !== this.dir && this.anim === 'caduta' && Math.abs(this.vx) < 1) this.dir = asse;
+      // aggrapparsi alle pareti scalabili
+      // (cadendo veloce lungo le radici ci si afferra da soli: un pozzo di radici non è un precipizio)
+      if ((H.up || H.down || this.vy > 4) && this.pareteQui() && this.vy > -3) { this.x = Math.floor(this.x) + 0.5; this.vx = this.vy = 0; this.vai('parete'); this.g.sfx('aggrappa'); this.apice = this.y; return; }
+      // aggrapparsi ai bordi (non tenendo giù)
+      if (!H.down && !this.attAria && (this.vy > -2.5 || H.up || asse === this.dir)) {
+        const b = this.cercaBordo(this.dir);
+        if (b) { this.appendi(b); return; }
+      }
+      this.fisicaAria(dt); return;
+    }
+    if (s === 'appeso') {
+      const b = this.app;
+      if ((I.pressed('up') || (H.up && this.t > 0.15) || (asse === b.d && this.t > 0.2)) && this.puoSalireSu(b)) { this.anim = { b }; this.vai('sale'); this.g.sfx('sale'); return; }
+      if (I.pressed('down') || (asse === -b.d && this.t > 0.1)) { this.x -= b.d * 0.08; this.vy = 0.5; this.salta('caduta'); this.apice = this.y; return; }
+      return;
+    }
+    if (s === 'sale') {
+      const b = this.anim.b, T = 0.62, k = clamp(this.t / T, 0, 1);
+      const y0 = b.r + FIS.APPESO, x0 = b.muro - b.d * (this.hw + 0.04), x1 = b.muro + b.d * 0.45;
+      if (k < 0.55) { const u = k / 0.55; this.y = y0 + (b.r + 0.35 - y0) * (1 - Math.pow(1 - u, 2)); this.x = x0; }
+      else { const u = (k - 0.55) / 0.45; this.y = b.r + 0.35 - 0.35 * u; this.x = x0 + (x1 - x0) * u; }
+      if (k >= 1) { this.x = x1; this.y = b.r; this.vai('fermo'); this.aTerra = true; this.apice = this.y; }
+      return;
+    }
+    if (s === 'scende') {
+      const { da, b } = this.anim, T = 0.48, k = clamp(this.t / T, 0, 1);
+      const x1 = b.muro - b.d * (this.hw + 0.04), y1 = b.r + FIS.APPESO;
+      if (k < 0.45) { const u = k / 0.45; this.x = da[0] + (x1 - da[0]) * u; this.y = da[1] + 0.3 * u; }
+      else { const u = (k - 0.45) / 0.55; this.x = x1; this.y = da[1] + 0.3 + (y1 - da[1] - 0.3) * u; }
+      if (k >= 1) { this.app = b; this.x = x1; this.y = y1; this.vai('appeso'); }
+      return;
+    }
+    if (s === 'parete') {
+      const cx = Math.floor(this.x); this.x += (cx + 0.5 - this.x) * Math.min(1, dt * 12);
+      let vy = 0;
+      if (H.up) vy = -FIS.PARETE_SU; else if (H.down) vy = FIS.PARETE_GIU;
+      if (vy) {
+        const ny = this.y + vy * dt;
+        const ok = L.scalabile(cx, Math.floor(ny - 1.0));
+        if (vy < 0 && !ok) {
+          vy = 0;
+          // in cima: se c'è un bordo da una parte, ci si tira su
+          if (I.pressed('up') || H.up) { for (const d of [this.dir, -this.dir]) { const b = { muro: d > 0 ? cx + 1 : cx, r: Math.floor(this.y - FIS.APPESO + 0.5), d, fc: cx + d }; if (L.solido(b.fc, b.r) && !L.solido(b.fc, b.r - 1) && Math.abs(this.y - (b.r + FIS.APPESO)) < 0.7 && this.puoSalireSu(b)) { this.dir = d; this.y = b.r + FIS.APPESO; this.anim = { b }; this.vai('sale'); this.g.sfx('sale'); return; } } }
+          // in cima a un pozzo che sbuca a livello del pavimento: si esce di lato
+          if (H.up) { const yy = Math.round(this.y); if (Math.abs(this.y - yy) < 0.25) for (const d of [this.dir, -this.dir]) { const nx = cx + 0.5 + d * 0.62; if (!this.urta(nx, yy - 0.002) && L.urtaRett(nx - this.hw, yy, nx + this.hw, yy + 0.06)) { this.dir = d; this.x = nx; this.y = yy; this.vai('fermo'); this.aTerra = true; this.apice = this.y; return; } } }
+        }
+        if (vy > 0 && !ok && !L.solido(cx, Math.floor(ny))) { this.salta('caduta'); this.apice = this.y; return; }   // finita la parete: si lascia
+        if (vy) { this.passi += Math.abs(vy) * dt; if (this.muoviY(vy * dt) && vy > 0) { this.vai('fermo'); this.aTerra = true; this.apice = this.y; return; } }
+      }
+      this.fase += vy ? Math.abs(vy) * dt * 0.7 : 0;
+      // scendere di lato su un pavimento
+      if (asse) {
+        const nx = this.x + asse * 0.62, yy = Math.abs(this.y - Math.round(this.y)) < 0.25 ? Math.round(this.y) : this.y;   // ci si allinea al pavimento
+        if (!this.urta(nx, yy - 0.002) && L.urtaRett(nx - this.hw, yy, nx + this.hw, yy + 0.06)) { this.dir = asse; this.x = nx; this.y = yy; this.vai('fermo'); this.aTerra = true; this.apice = this.y; return; }
+      }
+      return;
+    }
+    // ---- spada ----
+    if (s === 'sguaina') { if (this.t >= 0.26) { this.spada = true; this.vai('guardia'); } this.fisicaTerra(dt, 0); return; }
+    if (s === 'rinfodera') { if (this.t >= 0.26) { this.spada = false; this.vai('fermo'); } this.fisicaTerra(dt, 0); return; }
+    if (s === 'guardia' || s === 'passoSpada') {
+      const n = this.g.nemicoVicino && this.g.nemicoVicino(this.x, this.y, 4.5);
+      if (n && s === 'guardia') this.dir = sgn(n.x - this.x);
+      if (!this.aTerra) { this.spada = false; this.salta('caduta'); return; }
+      if (I.pressed('spada')) { this.vai('rinfodera'); this.g.sfx('rinfodera'); return; }
+      if (I.pressed('pozione') && this.g.eventi.bevi && this.g.eventi.bevi()) return;
+      if (I.pressed('azione')) { this.combo = 0; this.buf = false; this.colpoFatto = false; this.vai(this.riposta > 0 ? 'riposta' : H.up ? 'colpoAlto' : 'carica'); if (this.stato === 'riposta') this.g.sfx('affondo'); return; }
+      if (I.pressed('up')) { this.vai('parata'); return; }
+      if (s === 'guardia' && asse) { if (!n) this.dir = asse; this.anim = { d: asse }; this.vai('passoSpada'); }
+      if (s === 'passoSpada') {
+        const T = 0.3, v = this.anim.d * 0.62 / T;
+        // non cadere giù dai bordi facendo un passo in guardia
+        const nx = this.x + v * dt;
+        if (L.urtaRett(nx - this.hw * 0.4, this.y, nx + this.hw * 0.4, this.y + 0.06)) this.fisicaTerra(dt, v); else this.fisicaTerra(dt, 0);
+        if (this.t >= T) this.vai('guardia');
+      } else this.fisicaTerra(dt, 0);
+      return;
+    }
+    // ---- la combo: fendente → rovescio → affondo; ogni colpo si lega al successivo se si preme di nuovo ----
+    if (s === 'carica') { this.vx *= Math.pow(0.002, dt); this.fisicaTerra(dt, this.vx); if (this.t >= 0.065) { this.vai('fendente'); this.g.sfx('fendente'); this.luce = 1; } return; }
+    if (s === 'caricaAffondo') { this.fisicaTerra(dt, 0); if (this.t >= 0.09) { this.vai('affondoD'); this.g.sfx('affondo'); this.luce = 1; } return; }
+    if (COLPI[s]) {
+      const C = COLPI[s];
+      let v = this.t < C.durSl ? this.dir * C.slancio : this.vx * Math.pow(0.0005, dt);
+      if (this.rinculo > 0) v = -this.dir * 2.6;
+      // non si scivola giù dai bordi colpendo
+      const nx = this.x + v * dt;
+      if (!L.urtaRett(nx - this.hw * 0.4, this.y, nx + this.hw * 0.4, this.y + 0.06)) v = 0;
+      this.fisicaTerra(dt, v);
+      if (!this.colpoFatto && this.t >= C.colpo) {
+        this.colpoFatto = true;
+        const hx = C.alto ? this.x + this.dir * 0.35 : this.x + this.dir * (C.lungo || 0.95), hy = C.alto ? this.y - 2.35 : this.y - C.y;
+        this.g.eventi.fendente && this.g.eventi.fendente(hx, hy, this.dir, C.forza, C.tipo);
+      }
+      if (I.pressed('azione')) this.buf = true;
+      if (C.poi && this.buf && this.t >= C.lega) { this.buf = false; this.combo++; this.colpoFatto = false; this.vai(C.poi); if (C.poi === 'rovescio') { this.g.sfx('fendente'); this.luce = 1; } return; }
+      if (this.t >= C.fine) { this.combo = 0; this.buf = false; this.vai('guardia'); }
+      return;
+    }
+    if (s === 'parata') {
+      this.vx *= Math.pow(0.01, dt); this.fisicaTerra(dt, this.vx);
+      if (I.pressed('azione') && this.t > 0.06) { this.combo = 0; this.colpoFatto = false; this.vai(this.riposta > 0 ? 'riposta' : 'colpoAlto'); if (this.stato === 'riposta') this.g.sfx('affondo'); return; }
+      if (this.t >= 0.38) this.vai('guardia'); return;
+    }
+    if (s === 'colpito') { this.vx *= Math.pow(0.02, dt); this.fisicaTerra(dt, this.vx); if (this.t >= 0.34) this.vai(this.spada ? 'guardia' : 'fermo'); return; }
+    if (s === 'raccoglie') { this.fisicaTerra(dt, 0); if (this.t >= 0.5) this.vai('fermo'); return; }
+    if (s === 'beve') {
+      // la pozione cura mentre la si beve: rosso che risale, scintille intorno
+      this.fisicaTerra(dt, 0);
+      if (this.cura > 0 && this.t > 0.25) { const d = Math.min(this.cura, dt * 75); this.cura -= d; this.energia = Math.min(this.max, this.energia + d); if (Math.random() < dt * 40) this.g.part && this.g.part.push({ x: this.x + (Math.random() - 0.5) * 0.8, y: this.y - Math.random() * 1.8, vx: 0, vy: -1.2, vita: 0.7, max: 0.7, col: '255,80,110', r: 0.04, g: -0.5, add: 1 }); }
+      if (this.t >= 0.95) { this.cura = 0; this.vai('fermo'); }
+      return;
+    }
+    this.fisicaTerra(dt, 0);
+  }
+  salta(tipo) {
+    this.anim = tipo; this.vai('aria'); this.aTerra = false; this.hh = FIS.ALTO; this.apice = this.y;
+    if (tipo !== 'caduta') this.g.sfx('salto');
+  }
+  fisicaTerra(dt, vx) {
+    this.vx = vx;
+    if (vx) {
+      const prima = this.x; this.muoviX(vx * dt);
+      this.passi += Math.abs(this.x - prima);
+      if (this.passi > 0.85) { this.passi = 0; if (this.stato === 'corsa') { this.g.sfx('passo'); if (Math.abs(vx) > 4) this.g.eventi.polvere && this.g.eventi.polvere(this.x - this.dir * 0.15, this.y, 1); } }
+      this.fase += (this.x - prima) * this.dir * 0.36;
+    }
+    // si è finiti nel vuoto?
+    if (!this.aTerraOra()) {
+      if (this.stato === 'morto') { this.aTerra = false; return; }
+      this.spada = false; this.hh = FIS.ALTO;
+      this.vy = 0; this.salta('caduta'); this.apice = this.y;
+      // piccolo margine: si mantiene la spinta della corsa
+      this.vx = vx * 0.85;
+    } else this.aTerra = true;
+  }
+  fisicaAria(dt) {
+    this.vy = Math.min(this.vy + FIS.G * dt, FIS.VMAX);
+    this.muoviX(this.vx * dt);
+    const giu = this.vy > 0;
+    const urto = this.muoviY(this.vy * dt);
+    if (this.y < this.apice) this.apice = this.y;
+    if (urto && giu) {
+      // atterraggio: quanto si è caduti?
+      const h = this.y - this.apice;
+      this.aTerra = true; this.vy = 0;
+      if (this.stato === 'morto') return;
+      if (h > FIS.CADUTA_MORTE) { this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.6); this.muori('caduta'); return; }
+      if (h > FIS.CADUTA_OK) {
+        this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.35);
+        this.energia -= 30; this.lampo = 0.3; this.g.eventi.danno && this.g.eventi.danno(30, 'caduta');
+        if (this.energia <= 0) { this.muori('caduta'); return; }
+        this.vx = 0; this.anim = 0.55; this.vai('atterra'); this.g.eventi.polvere && this.g.eventi.polvere(this.x, this.y, 10); return;
+      }
+      this.g.sfx('atterra'); this.g.eventi.polvere && this.g.eventi.polvere(this.x, this.y, 4);
+      const corre = this.anim === 'lungo' && Math.abs(this.vx) > 3;
+      if (corre && (this.g.input.held.left || this.g.input.held.right)) { this.vx = this.dir * (this.g.input.corre && !this.g.input.corre() ? FIS.PASSO : FIS.CORSA * 0.85); this.vai('corsa'); }
+      else { this.vx = 0; this.anim = h > 1.6 ? 0.16 : 0.07; this.vai('atterra'); }
+    }
+  }
+
+  /* ---------- posa da disegnare ---------- */
+  aggiornaPosa(dt, tempo) {
+    const s = this.stato; let obj, k = Math.min(1, dt * 14);
+    switch (s) {
+      case 'fermo': obj = mix(POSE.fermo, POSE.fermo2, (Math.sin(tempo * 1.6) + 1) / 2); k = Math.min(1, dt * 10); break;
+      case 'corsa': {
+        // camminata sotto il passo, corsa sopra, e una fusione morbida in mezzo (niente scatti quando si preme o si lascia SHIFT)
+        const v = Math.abs(this.vx) / FIS.CORSA, pa = ciclo(POSE.passo, this.fase);
+        obj = v < 0.18 ? mix(POSE.fermo, pa, v / 0.18) : v < 0.5 ? pa : v < 0.72 ? mix(pa, ciclo(POSE.corsa, this.fase), (v - 0.5) / 0.22) : ciclo(POSE.corsa, this.fase);
+        k = Math.min(1, dt * 20); break;
+      }
+      case 'accovacciato': obj = POSE.accovacciato; break;
+      case 'slancio': obj = POSE.slancio; k = Math.min(1, dt * 30); break;
+      case 'aria':
+        if (this.attAria) {
+          const A = this.attAria, c = A.tipo === 'giu' ? [POSE.ariaGiuCarica, POSE.ariaGiu, POSE.ariaGiu] : A.tipo === 'su' ? [POSE.ariaSuCarica, POSE.ariaSu, POSE.ariaSu] : [POSE.ariaCarica, POSE.ariaColpo, POSE.ariaColpoFine];
+          obj = A.t < 0.035 ? c[0] : A.t < 0.1 ? c[1] : mix(c[2], POSE.caduta, clamp((A.t - 0.16) / 0.18, 0, 1));
+          if (A.t > 0.16) obj = { ...obj, sp: A.t < 0.3 ? c[2].sp : null };
+          k = A.t < 0.1 ? Math.min(1, dt * 60) : Math.min(1, dt * 18); break;
+        }
+        obj = this.anim === 'lungo' ? POSE.saltoLungo : this.anim === 'caduta' ? POSE.caduta : (this.vy < 0 ? POSE.saltoSu : mix(POSE.saltoSu, POSE.caduta, clamp(this.vy / 10, 0, 1))); k = Math.min(1, dt * 12); break;
+      case 'atterra': obj = POSE.atterra; k = Math.min(1, dt * 30); break;
+      case 'appeso': obj = { ...POSE.appeso, cA: POSE.appeso.cA + Math.sin(tempo * 2.4) * 4, cP: POSE.appeso.cP - Math.sin(tempo * 2.4) * 4 }; k = Math.min(1, dt * 25); break;
+      case 'sale': { const u = clamp(this.t / 0.62, 0, 1); obj = u < 0.45 ? mix(POSE.appeso, POSE.tirasu, u / 0.45) : u < 0.75 ? mix(POSE.tirasu, POSE.ginocchio, (u - 0.45) / 0.3) : mix(POSE.ginocchio, POSE.fermo, (u - 0.75) / 0.25); k = 1; break; }
+      case 'scende': { const u = clamp(this.t / 0.48, 0, 1); obj = u < 0.4 ? mix(POSE.fermo, POSE.ginocchio, u / 0.4) : u < 0.7 ? mix(POSE.ginocchio, POSE.tirasu, (u - 0.4) / 0.3) : mix(POSE.tirasu, POSE.appeso, (u - 0.7) / 0.3); k = 1; break; }
+      case 'sguaina': obj = mix(POSE.fermo, POSE.guardia, clamp(this.t / 0.26, 0, 1)); obj.sp = this.t > 0.12 ? POSE.guardia.sp : null; k = 1; break;
+      case 'rinfodera': obj = mix(POSE.guardia, POSE.fermo, clamp(this.t / 0.26, 0, 1)); obj.sp = this.t < 0.14 ? POSE.guardia.sp : null; k = 1; break;
+      case 'guardia': obj = { ...POSE.guardia, h: POSE.guardia.h + Math.sin(tempo * 3) * 0.01, sp: POSE.guardia.sp + Math.sin(tempo * 2.2) * 3 }; k = Math.min(1, dt * 16); break;
+      case 'passoSpada': { const u = clamp(this.t / 0.3, 0, 1); const avanti = this.anim.d === this.dir; const base = POSE.guardia; obj = { ...base, cA: base.cA + Math.sin(u * Math.PI) * (avanti ? 16 : -10), cP: base.cP + Math.sin(u * Math.PI) * (avanti ? -6 : 14), gP: base.gP - Math.sin(u * Math.PI) * 20, h: base.h + Math.sin(u * Math.PI) * 0.03 }; k = Math.min(1, dt * 20); break; }
+      // carica (anticipo) → fendente rapido → la lama prosegue oltre (follow-through) → ritorno in guardia
+      case 'carica': obj = mix(POSE.guardia, POSE.caricaColpo, clamp(this.t / 0.06, 0, 1)); k = Math.min(1, dt * 60); break;
+      case 'rovescio': obj = this.t < 0.06 ? POSE.rovescio : this.t < 0.16 ? POSE.rovescioFine : mix(POSE.rovescioFine, POSE.guardia, clamp((this.t - 0.16) / 0.18, 0, 1)); k = this.t < 0.06 ? Math.min(1, dt * 70) : Math.min(1, dt * 26); break;
+      case 'caricaAffondo': obj = POSE.caricaAffondo; k = Math.min(1, dt * 40); break;
+      case 'affondoD': case 'riposta': obj = this.t < 0.2 ? POSE.affondoDante : mix(POSE.affondoDante, POSE.guardia, clamp((this.t - 0.2) / 0.22, 0, 1)); k = this.t < 0.06 ? Math.min(1, dt * 80) : Math.min(1, dt * 22); break;
+      case 'colpoAlto': obj = this.t < 0.04 ? POSE.altoCarica : this.t < 0.16 ? POSE.colpoAlto : mix(POSE.colpoAlto, POSE.guardia, clamp((this.t - 0.16) / 0.16, 0, 1)); k = this.t < 0.04 ? Math.min(1, dt * 60) : Math.min(1, dt * 40); break;
+      case 'fendente': obj = this.t < 0.06 ? POSE.fendente : this.t < 0.17 ? POSE.fendenteFine : mix(POSE.fendenteFine, POSE.guardia, clamp((this.t - 0.17) / 0.19, 0, 1)); k = this.t < 0.06 ? Math.min(1, dt * 70) : this.t < 0.17 ? Math.min(1, dt * 34) : Math.min(1, dt * 16); break;
+      case 'parata': obj = this.parato > 0 ? { ...POSE.parataColpo, sp: POSE.parataColpo.sp + Math.sin(this.parato * 90) * this.parato * 30 } : POSE.parata; k = Math.min(1, dt * (this.parato > 0 ? 50 : 40)); break;
+      case 'colpito': obj = this.spada ? { ...POSE.colpito, sp: 130 } : POSE.colpito; k = Math.min(1, dt * 25); break;
+      case 'raccoglie': obj = this.t < 0.25 ? POSE.raccoglie : mix(POSE.raccoglie, POSE.fermo, (this.t - 0.25) / 0.25); k = Math.min(1, dt * 18); break;
+      case 'beve': obj = this.t < 0.25 ? mix(POSE.fermo, POSE.beve, this.t / 0.25) : this.t < 0.75 ? POSE.beve : mix(POSE.beve, POSE.fermo, (this.t - 0.75) / 0.2); k = Math.min(1, dt * 18); break;
+      case 'morto': obj = POSE.morto; k = Math.min(1, dt * 7); break;
+      case 'risorge': obj = this.posaRisorgi || POSE.morto; k = Math.min(1, dt * 6); break;
+      default: obj = POSE.fermo;
+    }
+    if (this.spada && obj.sp == null && !['sguaina', 'rinfodera'].includes(s)) obj = { ...obj, sp: 64 };
+    this.posa = insegui(this.posa, obj, k);
+    return this.posa;
+  }
+}

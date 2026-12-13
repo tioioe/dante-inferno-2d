@@ -1,0 +1,9 @@
+# ambiente Python degli strumenti (si ricrea)
+tools/.venv/
+__pycache__/
+*.pyc
+node_modules/
+*.log
+.claude/settings.local.json
+Thumbs.db
+desktop.ini
