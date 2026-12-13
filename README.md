@@ -36,3 +36,11 @@ Su telefono e tablet ci sono i comandi a tocco.
 ## Stato
 
 In lavorazione. I versi citati sono di Dante (pubblico dominio); le parafrasi sono originali.
+
+## Crediti e licenze di terzi
+
+- **Testo della Commedia**: Dante Alighieri, pubblico dominio. Parafrasi originali.
+- **Registrazioni umane** (`assets/voce/canto1.mp3`, `assets/voce/t4_*`, `t5_*`, `t6_*`): letture dell'Inferno da [Liber Liber](https://www.liberliber.it/), licenza [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.it) (uso non commerciale, stessa licenza).
+- **Altre letture** (`assets/voce/n*.mp3`): voce neurale Microsoft it-IT-DiegoNeural, generate con edge-tts. Oggi il gioco non usa più le voci (i versi compaiono nelle box dei dialoghi); i file restano nel progetto.
+- **Font**: Cinzel, Cinzel Decorative e IM Fell English, SIL Open Font License (testi in `assets/fonts/`).
+- **three.js** r160 (`lib/three.module.js`): licenza MIT, © Three.js Authors.
