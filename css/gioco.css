@@ -475,6 +475,10 @@ body.duello #dialogo{bottom:15%}
 #qlascia b{font:700 10px var(--f-label);letter-spacing:.1em;padding:3px 5px;border:1px solid rgba(232,200,140,.5);color:#f0d8a8}
 #qlascia:hover{border-color:#e0bc70;box-shadow:0 0 14px rgba(255,120,40,.35)}
 #qchiedi.via{display:none}
+/* dalla lapide al libro dei canti (serratura dei versi) */
+#qcanti{display:flex;align-items:center;gap:9px;font:600 15px var(--f-body);color:#f4e2bc;padding:7px 14px;border:1px solid rgba(232,190,110,.6);background:linear-gradient(90deg,rgba(70,44,16,.9),rgba(26,14,6,.92));cursor:pointer}
+#qcanti b{font:700 11px var(--f-label);padding:3px 7px;border:1px solid rgba(240,210,150,.65);color:#ffe8b8;background:rgba(0,0,0,.25)}
+#qcanti:hover{border-color:#ffd890;box-shadow:0 0 14px rgba(255,190,90,.45)}
 @media (max-height:520px){#qincisione{display:none}#qtela{width:min(680px,70vw,calc(58vh * 680 / 380))}#qspiega{font-size:13px;margin-top:4px}#qpiede{margin-top:4px}}
 
 /* ============ RISPOSTE A SCELTA NEI DIALOGHI ============ */

@@ -38,7 +38,7 @@ export class Render {
   /* prepara i materiali di una zona */
   impostaZona(zona, liv) {
     this.zona = zona; this.liv = liv; this.T = zona.tema; this.svuotaCache();
-    this.tex = texRoccia(this.T);
+    this.tex = pietraDi(this.T);
     this.strati = [strato(this.T, 0, liv), strato(this.T, 1, liv)];
     this.cam.x = this.cam.tx; this.cam.y = this.cam.ty;
   }
@@ -164,6 +164,7 @@ export class Render {
       const ch = L.tile(x, y); if (ch === ' ' || ch === undefined || y < 0) continue;
       vuoto = false; disegnaBlocco(c, L, x, y, ch, T, this.tex);
     }
+    if (!vuoto) ombreGrandi(c, L, px * PEZZO - 2, py * PEZZO - 2, PEZZO + 4, PEZZO + 4);
     return vuoto ? 1 : cv;
   }
 
@@ -431,7 +432,7 @@ export class Render {
     const vento = this.M && this.M.vento ? this.M.vento.forza : 0;
     V.nastro.passo(ancoraNastro(V.x, V.y, p, V.dir, true), this.dtPosa, V.dir, vento - (V.vx || 0) * 0.3, t);
     V.nastro.disegna(ctx, 0.2, VIRGILIO.tunicaS, 'rgba(20,24,30,.5)', a);
-    disegnaDante(ctx, V.x, V.y, p, { dir: V.dir, alfa: a, C: VIRGILIO, senzaSpada: true, flusso: this.flusso(V.vx || 0, V.vy || 0, V.dir) });
+    disegnaDante(ctx, V.x, V.y, p, { dir: V.dir, sx: V.sx, alfa: a, C: VIRGILIO, senzaSpada: true, flusso: this.flusso(V.vx || 0, V.vy || 0, V.dir) });
   }
   disegnaGiocatore(P, t, opz) {
     const ctx = this.ctx; if (opz.nascondiDante) return;
@@ -449,7 +450,7 @@ export class Render {
     P.scia = P.scia || [];
     if (arma && (COLPI_SCIA.has(P.stato) || (P.attAria && P.attAria.t < 0.2))) { P.scia.push({ m: arma.mezzo, p: arma.punta, t }); if (P.scia.length > 16) P.scia.shift(); }
     if (P.scia.length) { scia(ctx, P.scia, t, 0.13, '255,200,140', '255,250,235'); if (t - P.scia[P.scia.length - 1].t > 0.2) P.scia.length = 0; }
-    disegnaDante(ctx, P.x, P.y, p, { dir: P.dir, lampo, luce: P.luce, alfa, flusso: this.flusso(P.vx, P.stato === 'aria' ? P.vy : 0, P.dir) });
+    disegnaDante(ctx, P.x, P.y, p, { dir: P.dir, sx: P.sx, lampo, luce: P.luce, alfa, flusso: this.flusso(P.vx, P.stato === 'aria' ? P.vy : 0, P.dir) });
     // la lama sguainata manda un lampo
     if (P.stato === 'sguaina' && arma && P.t > 0.14 && P.t < 0.3) stella(ctx, arma.punta[0], arma.punta[1], 0.45 * Math.sin((P.t - 0.14) / 0.16 * Math.PI), '255,245,225', 1, t * 4);
   }
@@ -563,31 +564,100 @@ export class Render {
 }
 
 /* ============ funzioni di disegno dei blocchi ============ */
+/* la pietra: 512 px, una tessera ogni 8 blocchi (64 px a blocco, nitida anche sugli schermi densi).
+   Rumore a più ottave deformato, strati della roccia, crepe, granelli; poi la luce in rilievo
+   (dall'alto a sinistra) calcolata dall'altezza della pietra. Tutto periodico: si ripete senza giunte. */
+const TEX_N = 512, TEX_B = 64;
+/* la pietra si fa una volta per zona (un terzo di secondo): ricaricando la zona si riusa */
+const PIETRE = new Map();
+export function pietraDi(T) {
+  const k = [T.seme, T.roccia, T.rocciaScura, T.rocciaChiara].join();
+  if (!PIETRE.has(k)) { PIETRE.set(k, texRoccia(T)); if (PIETRE.size > 4) PIETRE.delete(PIETRE.keys().next().value); }
+  return PIETRE.get(k);
+}
 function texRoccia(T) {
-  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const c = cv.getContext('2d'), img = c.createImageData(N, N);
-  const base = hex(T.roccia), scuro = hex(T.rocciaScura), chiaro = hex(T.rocciaChiara);
-  const val = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi; const a = hash(xi % s, yi % s, 7), b = hash((xi + 1) % s, yi % s, 7), cc = hash(xi % s, (yi + 1) % s, 7), d = hash((xi + 1) % s, (yi + 1) % s, 7); const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy); return lerp(lerp(a, b, ux), lerp(cc, d, ux), uy); };
+  const N = TEX_N, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const c = cv.getContext('2d'), img = c.createImageData(N, N), D = img.data;
+  const base = hex(T.roccia), scuro = hex(T.rocciaScura), chiaro = hex(T.rocciaChiara), nero = scuro.map(v => v * 0.45);
+  const sm = (T.seme || 7) * 13;
+  // reticoli di valori casuali, uno per periodo: il rumore costa quattro letture
+  const reti = new Map();
+  const rete = (s, k) => { const key = s * 1000 + k; let g = reti.get(key); if (!g) { g = new Float32Array(s * s); for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) g[j * s + i] = hash(i, j, k); reti.set(key, g); } return g; };
+  const val = (x, y, s, k) => {
+    const g = rete(s, k), xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const x0 = ((xi % s) + s) % s, y0 = ((yi % s) + s) % s, x1 = (x0 + 1) % s, y1 = (y0 + 1) % s;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    return lerp(lerp(g[y0 * s + x0], g[y0 * s + x1], ux), lerp(g[y1 * s + x0], g[y1 * s + x1], ux), uy);
+  };
+  // celle di Voronoi periodiche: le lastre in cui la roccia si spacca
+  const vor = (x, y, C, k) => {
+    const xi = Math.floor(x), yi = Math.floor(y); let f1 = 9, f2 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = xi + i, cy = yi + j, mx = ((cx % C) + C) % C, my = ((cy % C) + C) % C;
+      const d = Math.hypot(cx + 0.12 + hash(mx, my, k) * 0.76 - x, cy + 0.12 + hash(mx, my, k + 1) * 0.76 - y);
+      if (d < f1) { f2 = f1; f1 = d; id = my * C + mx; } else if (d < f2) f2 = d;
+    }
+    return [f1, f2, id];
+  };
+  const H = new Float32Array(N * N), R = new Float32Array(N * N), V = new Float32Array(N * N);
+  const OTT = [4, 8, 16, 32, 64];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let n = val(x / 16, y / 16, 8) * 0.55 + val(x / 6, y / 6, Math.round(N / 6)) * 0.3 + hash(x, y, 3) * 0.15;
-    // venature
-    const ven = Math.abs(Math.sin((x * 0.09 + y * 0.05 + val(x / 20, y / 20, 7) * 4)));
-    let col = n < 0.45 ? mixc(scuro, base, n / 0.45) : mixc(base, chiaro, (n - 0.45) / 0.55 * 0.6);
-    if (ven < 0.05) col = mixc(col, scuro, 0.6);
-    const i = (y * N + x) * 4; img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
+    const u = x / N, v = y / N, i = y * N + x;
+    const uu = u + (val(u * 4, v * 4, 4, sm + 1) - 0.5) * 0.07, vv = v + (val(u * 4, v * 4, 4, sm + 2) - 0.5) * 0.07;
+    let h = 0, a = 0.5, tot = 0;
+    for (const o of OTT) { h += val(uu * o, vv * o, o, sm + o) * a; tot += a; a *= 0.56; }
+    h /= tot;
+    // le lastre: ognuna alla sua altezza, un poco bombata; i bordi frastagliati dal rumore fine
+    const jx = (val(u * 32, v * 32, 32, sm + 40) - 0.5) * 0.09, jy = (val(u * 32, v * 32, 32, sm + 41) - 0.5) * 0.09;
+    const [f1, f2, id] = vor(uu * 5 + jx, vv * 5 + jy, 5, sm + 50);
+    h = h * 0.58 + hash(id, 0, sm + 52) * 0.24 + clamp(1 - f1 * 1.3, 0, 1) * 0.18;
+    // strati appena accennati
+    h += (Math.sin((vv * 7 + val(u * 2, v * 2, 2, sm + 5) * 1.6) * Math.PI * 2) * 0.5) * 0.05;
+    H[i] = h;
+    // crepe: i bordi delle lastre (non tutti), e crepe sottili dentro
+    const maschera = clamp((val(u * 4, v * 4, 4, sm + 30) - 0.42) / 0.16, 0, 1);
+    const e1 = f2 - f1, c1 = e1 < 0.075 ? (1 - e1 / 0.075) * maschera : 0;
+    const [g1, g2] = vor(uu * 13 + jx * 2, vv * 13 + jy * 2, 13, sm + 60);
+    const m2 = clamp((val(u * 8, v * 8, 8, sm + 31) - 0.66) / 0.14, 0, 1), e2 = g2 - g1, c2 = e2 < 0.06 ? (1 - e2 / 0.06) * m2 * 0.6 : 0;
+    R[i] = Math.max(c1, c2);
+    V[i] = val(u * 3, v * 3, 3, sm + 21);
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, h = H[i];
+    // luce in rilievo: la pietra che sale verso destra/giù guarda in alto a sinistra, verso la luce
+    const hx = H[y * N + (x + 1) % N], hy = H[((y + 1) % N) * N + x];
+    const luce = clamp(((hx - h) * 0.8 + (hy - h)) * 34, -1, 1);
+    let col = h < 0.47 ? mixc(scuro, base, (h - 0.12) / 0.35) : mixc(base, chiaro, (h - 0.47) / 0.53 * 1.1);
+    col = luce > 0 ? mixc(col, chiaro, luce * 0.75) : mixc(col, nero, -luce * 0.7);
+    // macchie di colore su grande scala
+    const tv = V[i] - 0.5; col = mixc(col, tv > 0 ? chiaro : nero, Math.abs(tv) * 0.3);
+    // crepe scure; il labbro sotto la crepa prende luce
+    const cr = R[i];
+    if (cr > 0) col = mixc(col, nero, Math.min(1, cr * 0.95));
+    else if (R[((y - 1 + N) % N) * N + x] > 0.3 || R[((y - 2 + N) % N) * N + x] > 0.5) col = mixc(col, chiaro, 0.28);
+    // granelli di minerale e grana fine
+    const g = hash(x, y, sm + 3);
+    if (g > 0.9965) col = mixc(col, chiaro, 0.7); else if (g < 0.004) col = mixc(col, nero, 0.7);
+    const f = (hash(x, y, sm + 4) - 0.5) * 9;
+    const k = i * 4; D[k] = clamp(col[0] + f, 0, 255); D[k + 1] = clamp(col[1] + f, 0, 255); D[k + 2] = clamp(col[2] + f, 0, 255); D[k + 3] = 255;
   }
   c.putImageData(img, 0, 0); return cv;
+}
+/* un pezzo della pietra (per mattoni, lastre, fango: la grana sopra il colore) */
+function grana(c, tex, x, y, alfa, modo = 'soft-light') {
+  const sx = ((x * TEX_B) % TEX_N + TEX_N) % TEX_N, sy = ((y * TEX_B) % TEX_N + TEX_N) % TEX_N;
+  c.save(); c.globalAlpha = alfa; c.globalCompositeOperation = modo; c.drawImage(tex, sx, sy, TEX_B, TEX_B, x, y, 1, 1); c.restore();
 }
 function hex(h) { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
 function mixc(a, b, t) { t = clamp(t, 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
-function disegnaBlocco(c, L, x, y, ch, T, tex) {
+export function disegnaBlocco(c, L, x, y, ch, T, tex) {
   const solido = s => L.solido(x + s[0], y + s[1]);
   if (ch === '#' || ch === 'I') {
-    const ts = 32, sx = ((x * ts) % 128 + 128) % 128, sy = ((y * ts) % 128 + 128) % 128;
-    c.drawImage(tex, sx, sy, ts, ts, x - 0.01, y - 0.01, 1.02, 1.02);
+    const sx = ((x * TEX_B) % TEX_N + TEX_N) % TEX_N, sy = ((y * TEX_B) % TEX_N + TEX_N) % TEX_N;
+    c.drawImage(tex, sx, sy, TEX_B, TEX_B, x - 0.01, y - 0.01, 1.02, 1.02);
     const su = !L.solido(x, y - 1) && L.tile(x, y - 1) !== '~', giu = !L.solido(x, y + 1), sx_ = !L.solido(x - 1, y), dx_ = !L.solido(x + 1, y);
-    if (ch === 'I') { c.fillStyle = 'rgba(160,210,255,.55)'; c.fillRect(x, y, 1, 1); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 0.03; c.beginPath(); c.moveTo(x + hash(x, y) * 0.6, y); c.lineTo(x + 0.3 + hash(y, x) * 0.6, y + 1); c.stroke(); }
+    if (ch === 'I') ghiaccio(c, x, y, su, L);
     // bordi: luce dall'alto, ombre sotto e sui lati
     if (su) {
       const g = c.createLinearGradient(0, y, 0, y + 0.35); g.addColorStop(0, T.bordo); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -610,9 +680,8 @@ function disegnaBlocco(c, L, x, y, ch, T, tex) {
     }
     if (sx_) { const g = c.createLinearGradient(x, 0, x + 0.25, 0); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x, y, 0.25, 1); }
     if (dx_) { const g = c.createLinearGradient(x + 1, 0, x + 0.75, 0); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x + 0.75, y, 0.25, 1); }
-    // profondità: più scuro dentro la roccia
+    // profondità (lo scuro dentro la roccia lo mette ombreGrandi, sfumato)
     let pr = 0; for (const s of [[0, -1], [0, -2], [-1, 0], [1, 0], [0, 1]]) if (solido(s)) pr++;
-    if (pr >= 5) { c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x, y, 1, 1); }
     // vene di magma (di gelo a Cocito) che spaccano la roccia
     const qv = T.quanteVene ?? 0.22;
     if (qv > 0 && hash(x, y, 21) < (pr >= 5 ? qv * 0.45 : qv)) vena(c, x, y, T.vene || '255,90,30', pr >= 5 ? 0.6 : 1);
@@ -623,26 +692,52 @@ function disegnaBlocco(c, L, x, y, ch, T, tex) {
     }
   } else if (ch === '%') {
     // fango: bruno lucido con bolle
-    const g = c.createLinearGradient(0, y, 0, y + 1); g.addColorStop(0, '#4a3c24'); g.addColorStop(0.25, '#2e2414'); g.addColorStop(1, '#16100a');
-    c.fillStyle = g; c.fillRect(x - 0.01, y, 1.02, 1.01);
-    if (!L.solido(x, y - 1)) { c.fillStyle = '#5e4c30'; c.fillRect(x, y, 1, 0.07); for (let i = 0; i < 3; i++) { const h = hash(x, y, i); if (h > 0.5) { c.fillStyle = 'rgba(120,100,70,.6)'; c.beginPath(); c.arc(x + 0.2 + i * 0.3, y + 0.03, 0.05 + h * 0.04, Math.PI, 0); c.fill(); } } }
+    // la melma: chiara solo in superficie, poi bruna e via via più scura in profondità (senza strisce tra i blocchi)
+    let sopra = 0; while (sopra < 3 && L.tile(x, y - 1 - sopra) === '%') sopra++;
+    const scuro = ['#2e2414', '#221a0e', '#1a140a', '#16100a'];
+    if (sopra === 0) { const g = c.createLinearGradient(0, y, 0, y + 1); g.addColorStop(0, '#4a3c24'); g.addColorStop(0.3, '#2e2414'); g.addColorStop(1, '#221a0e'); c.fillStyle = g; }
+    else { const g = c.createLinearGradient(0, y, 0, y + 1); g.addColorStop(0, scuro[sopra]); g.addColorStop(1, scuro[Math.min(3, sopra + 1)]); c.fillStyle = g; }
+    c.fillRect(x - 0.01, y - 0.01, 1.02, 1.02);
+    grana(c, tex, x, y, 0.5);
+    // grumi e ciottoli affogati nella melma
+    for (let i = 0; i < 3; i++) { const h = hash(x, y, 40 + i); if (h < 0.5) continue; const cx = x + 0.15 + hash(x, y, 43 + i) * 0.7, cy = y + 0.3 + hash(x, y, 46 + i) * 0.6; c.fillStyle = 'rgba(20,14,8,.55)'; c.beginPath(); c.ellipse(cx, cy, 0.09, 0.05, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(140,120,90,.18)'; c.beginPath(); c.ellipse(cx - 0.02, cy - 0.02, 0.05, 0.02, 0, 0, 7); c.fill(); }
+    if (!L.solido(x, y - 1)) {
+      c.fillStyle = '#5e4c30'; c.fillRect(x, y, 1, 0.07);
+      c.fillStyle = 'rgba(255,240,200,.16)'; c.fillRect(x + 0.1 + hash(x, y, 49) * 0.3, y + 0.015, 0.35, 0.02);   // il lucido della melma bagnata
+      for (let i = 0; i < 3; i++) { const h = hash(x, y, i); if (h > 0.5) { const bx = x + 0.2 + i * 0.3, r = 0.05 + h * 0.04; c.fillStyle = 'rgba(120,100,70,.6)'; c.beginPath(); c.arc(bx, y + 0.03, r, Math.PI, 0); c.fill(); c.strokeStyle = 'rgba(230,210,170,.35)'; c.lineWidth = 0.012; c.beginPath(); c.arc(bx, y + 0.03, r * 0.8, Math.PI * 1.15, Math.PI * 1.55); c.stroke(); } }
+    }
   } else if (ch === 'B') {
-    c.fillStyle = T.mattone || '#4a3028'; c.fillRect(x, y, 1, 1);
-    c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 0.04;
-    for (let r = 0; r < 2; r++) { const yy = y + r * 0.5; c.beginPath(); c.moveTo(x, yy); c.lineTo(x + 1, yy); c.stroke(); const off = ((y * 2 + r) % 2) * 0.5; for (let xx = x + off; xx < x + 1; xx += 1) { c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx, yy + 0.5); c.stroke(); } }
-    c.fillStyle = 'rgba(255,220,180,.06)'; c.fillRect(x, y, 1, 0.08);
-    if (!L.solido(x, y - 1)) { c.fillStyle = T.bordo; c.fillRect(x, y, 1, 0.08); }
+    mattoni(c, x, y, T.mattone || '#4a3028', tex);
+    if (!L.solido(x, y - 1)) { c.fillStyle = T.bordo; c.fillRect(x, y, 1, 0.08); c.fillStyle = 'rgba(255,230,190,.2)'; c.fillRect(x, y, 1, 0.025); }
+    if (!L.solido(x, y + 1)) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, y + 0.85, 1, 0.15); }
   } else if (ch === '=' || ch === 'x') {
     c.fillStyle = T.lastra || '#6a5a4e'; c.fillRect(x, y, 1, 1);
-    c.fillStyle = 'rgba(255,240,220,.12)'; c.fillRect(x, y, 1, 0.1);
-    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, y + 0.88, 1, 0.12); c.fillRect(x + 0.96, y, 0.04, 1);
-    if (ch === 'x') { c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(x + 0.2, y); c.lineTo(x + 0.4, y + 0.4); c.lineTo(x + 0.3, y + 1); c.moveTo(x + 0.4, y + 0.4); c.lineTo(x + 0.8, y + 0.55); c.stroke(); }
+    grana(c, tex, x, y, 0.75);
+    // la lastra squadrata: smusso chiaro in alto e a sinistra, ombra in basso e a destra, una cornice incisa
+    c.fillStyle = 'rgba(255,240,220,.16)'; c.fillRect(x, y, 1, 0.08); c.fillRect(x, y, 0.05, 1);
+    c.fillStyle = 'rgba(0,0,0,.38)'; c.fillRect(x, y + 0.88, 1, 0.12); c.fillRect(x + 0.95, y, 0.05, 1);
+    c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 0.02; c.strokeRect(x + 0.14, y + 0.18, 0.72, 0.58);
+    c.strokeStyle = 'rgba(255,236,210,.1)'; c.beginPath(); c.moveTo(x + 0.15, y + 0.77); c.lineTo(x + 0.87, y + 0.77); c.lineTo(x + 0.87, y + 0.19); c.stroke();
+    if (hash(x, y, 50) > 0.6) { c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.moveTo(x + 1, y); c.lineTo(x + 0.86, y); c.lineTo(x + 1, y + 0.12); c.fill(); }   // uno spigolo scheggiato
+    if (ch === 'x') {
+      const crepa = () => { c.beginPath(); c.moveTo(x + 0.2, y); c.lineTo(x + 0.4, y + 0.4); c.lineTo(x + 0.3, y + 1); c.moveTo(x + 0.4, y + 0.4); c.lineTo(x + 0.8, y + 0.55); c.lineTo(x + 0.92, y + 0.9); };
+      c.strokeStyle = 'rgba(0,0,0,.75)'; c.lineWidth = 0.04; crepa(); c.stroke();
+      c.save(); c.translate(0.012, 0.018); c.strokeStyle = 'rgba(255,236,210,.18)'; c.lineWidth = 0.014; crepa(); c.stroke(); c.restore();
+      c.fillStyle = 'rgba(0,0,0,.5)'; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 0.35 + hash(x, y, 52 + i) * 0.4, y + 0.95, 0.025, 0, 7); c.fill(); }   // polvere caduta
+    }
     if (L.solido(x, y + 1)) { c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x, y, 1, 1); }
   } else if (ch === 'H') {
     // ponte abbassato: assi di legno e corde
-    c.fillStyle = '#6a4424'; c.fillRect(x, y, 1, 0.42);
-    c.strokeStyle = '#2a180a'; c.lineWidth = 0.03; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(x + i * 0.34, y); c.lineTo(x + i * 0.34, y + 0.42); c.stroke(); }
-    c.fillStyle = 'rgba(255,220,160,.15)'; c.fillRect(x, y, 1, 0.06);
+    for (let i = 0; i < 3; i++) {
+      const ax = x + i * 0.34, h = hash(x, y, 60 + i), wd = c.createLinearGradient(0, y, 0, y + 0.42);
+      wd.addColorStop(0, h > 0.5 ? '#7a5030' : '#6a4424'); wd.addColorStop(1, '#3a2412');
+      c.fillStyle = wd; c.fillRect(ax, y + (h - 0.5) * 0.03, 0.33, 0.42);
+      c.strokeStyle = 'rgba(30,16,6,.45)'; c.lineWidth = 0.012;           // le venature del legno
+      for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(ax + 0.02, y + k * 0.1); c.quadraticCurveTo(ax + 0.16, y + k * 0.1 + (hash(x, y, 63 + k + i) - 0.5) * 0.06, ax + 0.31, y + k * 0.1); c.stroke(); }
+      c.fillStyle = '#1a120c'; c.beginPath(); c.arc(ax + 0.08, y + 0.08, 0.02, 0, 7); c.arc(ax + 0.25, y + 0.08, 0.02, 0, 7); c.fill();   // chiodi
+    }
+    c.strokeStyle = '#2a180a'; c.lineWidth = 0.025; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(x + i * 0.34, y); c.lineTo(x + i * 0.34, y + 0.42); c.stroke(); }
+    c.fillStyle = 'rgba(255,220,160,.15)'; c.fillRect(x, y, 1, 0.05);
     c.strokeStyle = '#8a7050'; c.lineWidth = 0.03; c.beginPath(); c.moveTo(x, y - 0.6); c.quadraticCurveTo(x + 0.5, y - 0.45, x + 1, y - 0.6); c.stroke();
   } else if (ch === '|') {
     // parete scalabile: radici e appigli
@@ -654,14 +749,84 @@ function disegnaBlocco(c, L, x, y, ch, T, tex) {
     c.fillStyle = '#7a5a38'; for (let i = 0; i < 2; i++) { c.beginPath(); c.ellipse(x + 0.25 + hash(y, x, i) * 0.5, y + 0.25 + i * 0.5, 0.09, 0.05, 0, 0, 7); c.fill(); }
     if (T.muschio) { c.fillStyle = T.muschio; c.beginPath(); c.ellipse(x + 0.5 + (hash(x, y, 8) - 0.5) * 0.5, y + 0.6, 0.12, 0.05, 0.5, 0, 7); c.fill(); }
   } else if (ch === '^') {
-    c.fillStyle = '#3a3430'; c.fillRect(x, y + 0.9, 1, 0.1);
-    c.fillStyle = '#b8b0a6'; for (let i = 0; i < 5; i++) { const xx = x + 0.1 + i * 0.2; c.beginPath(); c.moveTo(xx - 0.08, y + 0.92); c.lineTo(xx, y + 0.3 + hash(x, i) * 0.15); c.lineTo(xx + 0.08, y + 0.92); c.fill(); }
-    c.fillStyle = 'rgba(110,10,10,.55)'; c.fillRect(x + 0.05, y + 0.32, 0.9, 0.05);
+    // punte di ferro battuto: piastra chiodata, lame coniche con il filo che luccica, ruggine e sangue
+    const pg = c.createLinearGradient(0, y + 0.86, 0, y + 1); pg.addColorStop(0, '#4a423c'); pg.addColorStop(1, '#1e1a18');
+    c.fillStyle = pg; c.fillRect(x, y + 0.86, 1, 0.14);
+    c.fillStyle = '#6a625a'; for (const rx of [0.12, 0.88]) { c.beginPath(); c.arc(x + rx, y + 0.93, 0.025, 0, 7); c.fill(); }
+    for (let i = 0; i < 5; i++) {
+      const xx = x + 0.1 + i * 0.2, cima = y + 0.3 + hash(x, i) * 0.15;
+      const lg = c.createLinearGradient(xx - 0.08, 0, xx + 0.08, 0); lg.addColorStop(0, '#5a524a'); lg.addColorStop(0.45, '#d8d0c4'); lg.addColorStop(0.55, '#9a9288'); lg.addColorStop(1, '#3a342e');
+      c.fillStyle = lg; c.beginPath(); c.moveTo(xx - 0.08, y + 0.88); c.lineTo(xx, cima); c.lineTo(xx + 0.08, y + 0.88); c.fill();
+      c.fillStyle = 'rgba(120,56,20,.5)'; c.beginPath(); c.moveTo(xx - 0.075, y + 0.88); c.lineTo(xx - 0.035, y + 0.7 + hash(x, i, 3) * 0.1); c.lineTo(xx + 0.05, y + 0.88); c.fill();   // ruggine alla base
+      c.fillStyle = 'rgba(120,8,8,.7)'; c.beginPath(); c.moveTo(xx - 0.025, cima + 0.1); c.lineTo(xx, cima); c.lineTo(xx + 0.025, cima + 0.1); c.fill();               // sangue in punta
+    }
   } else if (ch === '_') {
     for (let i = 0; i < 7; i++) { const h = hash(x, y, i); c.strokeStyle = h > 0.5 ? '#5a8a3a' : '#3e6a2a'; c.lineWidth = 0.03; c.beginPath(); const xx = x + i / 7 + 0.05; c.moveTo(xx, y + 1); c.quadraticCurveTo(xx + 0.03, y + 0.8, xx + (h - 0.5) * 0.2, y + 0.55 + h * 0.2); c.stroke(); }
   }
 }
 
+/* sopra la roccia già disegnata: lo scuro della profondità e chiazze di luce e d'ombra grandi qualche
+   blocco (la tessera si ripete ogni 8 blocchi: così non si vede). Un'immagine di un pixel per blocco,
+   allargata con lo sfumato del canvas: niente quadrati. Tocca solo ciò che è già disegnato. */
+export function ombreGrandi(c, L, x0, y0, n, m) {
+  const cv = document.createElement('canvas'); cv.width = n; cv.height = m;
+  const g = cv.getContext('2d'), img = g.createImageData(n, m), D = img.data;
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const x = x0 + i, y = y0 + j, ch = L.tile(x, y);
+    let v = 0;
+    if (ch === '#' || ch === 'I') {
+      const mz = macchia(x, y); v = mz > 0 ? mz * 0.08 : mz * 0.24;
+      let pr = 0; for (const [a, b] of [[0, -1], [0, -2], [-1, 0], [1, 0], [0, 1]]) if (L.solido(x + a, y + b)) pr++;
+      if (pr >= 5) v -= L.solido(x, y - 3) && L.solido(x - 1, y - 1) && L.solido(x + 1, y - 1) ? 0.4 : 0.28;
+    }
+    const k = (j * n + i) * 4;
+    if (v >= 0) { D[k] = 255; D[k + 1] = 236; D[k + 2] = 210; D[k + 3] = v * 255; } else { D[k + 3] = -v * 255; }
+  }
+  g.putImageData(img, 0, 0);
+  c.save(); c.globalCompositeOperation = 'source-atop'; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.drawImage(cv, x0, y0, n, m); c.restore();
+}
+/* chiazze di luce e d'ombra grandi qualche blocco, nel mondo (-1..1) */
+function macchia(x, y) {
+  const v = (a, b) => { const xi = Math.floor(a), yi = Math.floor(b), fx = a - xi, fy = b - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy); return lerp(lerp(hash(xi, yi, 71), hash(xi + 1, yi, 71), ux), lerp(hash(xi, yi + 1, 71), hash(xi + 1, yi + 1, 71), ux), uy); };
+  return (v(x / 9.3, y / 6.1) * 0.65 + v(x / 3.7, y / 3.1) * 0.35 - 0.5) * 2;
+}
+/* il ghiaccio di Cocito: vetro azzurro, profondo in basso, con fratture e scintille */
+function ghiaccio(c, x, y, su, L) {
+  // più profondo, più blu: il colore dipende da quanto ghiaccio c'è sopra (niente strisce tra i blocchi)
+  let sopra = 0; while (sopra < 4 && L.tile(x, y - 1 - sopra) === 'I') sopra++;
+  const k0 = sopra / 4, k1 = Math.min(1, (sopra + 1) / 4), col = k => `rgba(${200 - k * 120 | 0},${230 - k * 100 | 0},255,${0.6 - k * 0.12})`;
+  const g = c.createLinearGradient(0, y, 0, y + 1); g.addColorStop(0, col(k0)); g.addColorStop(1, col(k1));
+  c.fillStyle = g; c.fillRect(x, y, 1, 1);
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 2; i++) {
+    const a = hash(x, y, 80 + i), b = hash(x, y, 82 + i); if (i && a < 0.45) break;
+    c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 0.018;
+    c.beginPath(); c.moveTo(x + a * 0.8 + 0.1, y); c.lineTo(x + 0.2 + b * 0.6, y + 0.45 + a * 0.2); c.lineTo(x + 0.15 + a * 0.7, y + 1); c.stroke();
+    c.strokeStyle = 'rgba(40,80,130,.35)'; c.lineWidth = 0.01; c.beginPath(); c.moveTo(x + 0.2 + b * 0.6, y + 0.45 + a * 0.2); c.lineTo(x + (b > 0.5 ? 1 : 0), y + 0.3 + b * 0.5); c.stroke();
+  }
+  // bolle d'aria prese nel gelo
+  c.fillStyle = 'rgba(235,248,255,.35)'; for (let i = 0; i < 3; i++) { const h = hash(x, y, 85 + i); if (h > 0.55) { c.beginPath(); c.arc(x + 0.15 + hash(x, y, 88 + i) * 0.7, y + 0.2 + h * 0.6, 0.015 + h * 0.02, 0, 7); c.fill(); } }
+  if (su) { c.fillStyle = 'rgba(240,250,255,.75)'; c.fillRect(x, y, 1, 0.045); c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 2; i++) { const h = hash(x, y, 90 + i); c.fillRect(x + h * 0.9, y + 0.005, 0.05, 0.012); } }
+  c.restore();
+}
+/* mattoni: ogni mattone ha la sua tinta, lo smusso, la malta incassata */
+function mattoni(c, x, y, colore, tex) {
+  const b = hex(colore);
+  c.fillStyle = 'rgba(20,12,8,1)'; c.fillRect(x, y, 1, 1);                   // la malta
+  for (let r = 0; r < 2; r++) {
+    const yy = y + r * 0.5, off = ((y * 2 + r) % 2 + 2) % 2 * 0.5;
+    for (let k = -1; k < 2; k++) {
+      const x0 = x + off + k, a = Math.max(x, x0 + 0.03), e = Math.min(x + 1, x0 + 0.97); if (e <= a) continue;
+      const h = hash(Math.floor(x0 * 2), y * 2 + r, 91), t = 0.82 + h * 0.36;
+      c.fillStyle = `rgb(${b[0] * t | 0},${b[1] * t | 0},${b[2] * t * 0.97 | 0})`; c.fillRect(a, yy + 0.035, e - a, 0.43);
+      c.fillStyle = 'rgba(255,225,190,.13)'; c.fillRect(a, yy + 0.035, e - a, 0.045);
+      c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(a, yy + 0.42, e - a, 0.045);
+      if (h > 0.85) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(a + (e - a) * hash(x, r, 93), yy + 0.25, 0.05, 0, 7); c.fill(); }   // un mattone sbrecciato
+    }
+  }
+  grana(c, tex, x, y, 0.55);
+}
 /* una crepa incandescente: tre passate (alone, corpo, anima chiara) */
 function vena(c, x, y, col, k) {
   const pts = []; const a = hash(x, y, 23), b = hash(x, y, 24);

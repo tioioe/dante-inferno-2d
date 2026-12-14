@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Pose — Dante · Inferno 2D</title>
+<style>
+  html, body { margin: 0; background: #120a08; color: #e8d0a8; font: 13px serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+/* Visore delle pose per chi sviluppa: le figure in grande, ferme o animate.
+   tools/pose.html?set=salti  (insiemi: base, salti, spada, virgilio, ciclo)
+   Non fa parte del gioco. */
+import { POSE, disegnaDante, VIRGILIO, mix, ciclo } from '../engine/figura.js';
+import { Giocatore, percorsoSale, percorsoScende } from '../engine/giocatore.js';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const q = new URLSearchParams(location.search);
+const INSIEMI = {
+  base: ['fermo', 'fermo2', 'accovacciato', 'slancio', 'atterra', 'atterraPesante', 'frenata', 'arresto', 'girata', 'appeso', 'tirasu', 'gomiti', 'ginocchio'],
+  salti: ['slancio', 'saltoSu', 'saltoApice', 'saltoAvanti', 'stacco', 'saltoLungo', 'lungoScende', 'caduta', 'cadutaLunga', 'atterra', 'atterraPesante'],
+  spada: ['fermo', 'manoFodero', 'estrae', 'guardia', 'caricaColpo', 'fendente', 'fendenteFine', 'rovescio', 'rovescioFine', 'caricaAffondo', 'affondoDante', 'altoCarica', 'colpoAlto', 'parata', 'parataColpo'],
+  virgilio: ['vFermo', 'vMani', 'vBarba', 'vIndica', 'vParla', 'vParla2', 'vAspetta', 'vGuarda', 'vRiparo']
+};
+const nomi = (q.get('pose') || '').split(',').filter(Boolean);
+const lista = nomi.length ? nomi : INSIEMI[q.get('set') || 'base'] || INSIEMI.base;
+const virg = q.has('v') || q.get('set') === 'virgilio';
+function disegna(t) {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#1a0f0c'; ctx.fillRect(0, 0, W, H);
+  const col = Math.min(lista.length, Number(q.get('col')) || 6), righe = Math.ceil(lista.length / col);
+  const cw = W / col, ch = H / righe, S = Math.min(cw / 2.2, ch / 2.6);
+  lista.forEach((n, i) => {
+    const cx = (i % col + 0.5) * cw, cy = (Math.floor(i / col) + 0.86) * ch;
+    let p = POSE[n];
+    if (n === 'corsa' || n === 'passo') p = ciclo(POSE[n], t * 0.8);
+    if (!p) { ctx.fillStyle = '#a05040'; ctx.fillText('manca: ' + n, cx - 30, cy - 20); return; }
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.moveTo(cx - cw * 0.45, cy); ctx.lineTo(cx + cw * 0.45, cy); ctx.stroke();
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(S, S);
+    disegnaDante(ctx, 0, p.terra ? 0 : 0, p, { dir: 1, C: virg ? VIRGILIO : undefined, senzaSpada: virg, luce: 0 });
+    ctx.restore();
+    ctx.fillStyle = '#e8d0a8'; ctx.textAlign = 'center'; ctx.fillText(n, cx, cy + 16);
+  });
+}
+/* sequenze col bordo: ?seq=sale | scende | appeso | girata | sguaina */
+const seq = q.get('seq');
+function fotogramma(stato, t, extra = {}) {
+  const f = Object.create(Giocatore.prototype);
+  Object.assign(f, { stato, t, dir: 1, vx: 0, vy: 0, spada: false, posa: null, fase: 0, anim: null, oscilla: 12, ...extra });
+  let p; for (let i = 0; i < (extra.passi || 1); i++) p = f.aggiornaPosa(i ? 0.016 : 1, t);
+  return { p, f };
+}
+function disegnaSeq(tempo) {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#1a0f0c'; ctx.fillRect(0, 0, W, H);
+  const N = 8, col = 4, cw = W / col, ch = H / 2, S = Math.min(cw / 2.6, ch / 3.2);
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1), cx = (i % col + 0.45) * cw, cy = (Math.floor(i / col) + 0.38) * ch;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(S, S);
+    // il bordo: blocco con la cima a y=0 e la parete a x=0 (si sale verso destra)
+    ctx.fillStyle = '#4a3a32'; ctx.fillRect(0, 0, 1.6, 2.6); ctx.fillStyle = '#8a6248'; ctx.fillRect(0, 0, 1.6, 0.06);
+    let x = 0, y = 0, p, sx = 1;
+    const hw = 0.27, x0 = -(hw + 0.04), y0 = 1.9;
+    const b = { muro: 0, r: 0, d: 1 };
+    if (seq === 'sale') {
+      [x, y] = percorsoSale(b, k, hw); ({ p } = fotogramma('sale', k * 0.62, { x, y, anim: { b } }));
+    } else if (seq === 'scende') {
+      const da = [0.6, 0]; [x, y] = percorsoScende(da, b, k, hw); ({ p } = fotogramma('scende', k * 0.48, { x, y, anim: { da, b } }));
+    } else if (seq === 'appeso') {
+      x = x0; y = y0; ({ p } = fotogramma('appeso', k * 1.6, { passi: 1, app: b, x, y }));
+    } else {
+      const r = fotogramma(seq || 'sguaina', k * 0.26); p = r.p; x = 0.8; y = 0; sx = r.f.sx;
+      ctx.fillStyle = '#1a0f0c'; ctx.fillRect(0, 0, 1.6, 2.6); ctx.fillStyle = '#4a3a32'; ctx.fillRect(-1, 0, 3, 0.2);
+    }
+    disegnaDante(ctx, x, y, p, { dir: 1, sx });
+    ctx.restore();
+    ctx.fillStyle = '#e8d0a8'; ctx.textAlign = 'center'; ctx.fillText(`${seq} ${k.toFixed(2)}`, cx, cy + 2.9 * S);
+  }
+}
+const anim = q.has('anim');
+function giro(now) { (seq ? disegnaSeq : disegna)(now / 1000); if (anim) requestAnimationFrame(giro); }
+requestAnimationFrame(giro);
+addEventListener('resize', () => disegna(performance.now() / 1000));
+</script>
+</body>
+</html>

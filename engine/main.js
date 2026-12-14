@@ -17,6 +17,7 @@ import { mix, POSE } from './figura.js';
 import { Intro } from './intro.js';
 import { disegnaMappa2d } from './mappa2d.js';
 import { creaEnigma, LW, LH } from './enigmi.js';
+import { scegliIndovinello } from './enigmaCanti.js';
 import { provaSpeciale } from './speciali.js';
 import { initDialogo, dici as boxDici, parla, avanti as boxAvanti, aggiornaDialogo, inCorso as dialogoInCorso, zitto, inScelta, muoviScelta, esito as esitoDialogo } from './dialogo.js';
 
@@ -110,6 +111,7 @@ function apriMenu() {
   G.inPartita = false; M = null;
   ferma(); voce.stop(); nascondiVersi();
   ['quiz', 'morte', 'mappa', 'lettore', 'pausa', 'carta', 'fine', 'lucifero'].forEach(id => mostra(id, false));
+  G.tornaQuiz = null; Q = null;
   cambiaModo('menu');
   ambiente({ nota: 46, filtro: 220, vento: 320, ventoVol: 0.14, sospiri: 0.03 });
   const s = store.get(chiave());
@@ -269,6 +271,7 @@ const CICLO_ENIGMI = ['leve', 'canali', 'ruote', 'sequenza', 'mosaico', 'canali'
 const EMBLEMI = ['croce', 'corona', 'serpe', 'teschio', 'corona', 'luna', 'fiamma', 'spada', 'occhio', 'luna'];
 function tipoEnigma(z, zi, n) {
   if (z.enigmi && z.enigmi[n]) return z.enigmi[n];
+  if (z.indovinelli && z.indovinelli.lapidi.includes(n)) return 'canto';       // la risposta è nei canti (tasto L)
   if (z.id === 'avarizia' && (n === 1 || n === 5)) return 'bilancia';
   return CICLO_ENIGMI[(n + zi * 2) % CICLO_ENIGMI.length];
 }
@@ -289,15 +292,24 @@ function apriQuiz(l) {
   const z = STORIA.zone[G.zonaI], d = (z.domande || [])[l.n];
   ferma();
   if (!l.enigma) {
-    const liv = G.zonaI / 9 * 0.8 + l.n / 7 * 0.25;
-    l.enigma = creaEnigma(tipoEnigma(z, G.zonaI, l.n), liv, (G.zonaI + 1) * 7919 + l.n * 131 + 17, { emblema: EMBLEMI[G.zonaI % EMBLEMI.length] });
+    const liv = G.zonaI / 9 * 0.8 + l.n / 7 * 0.25, seme = (G.zonaI + 1) * 7919 + l.n * 131 + 17;
+    let tipo = tipoEnigma(z, G.zonaI, l.n);
+    const opz = { emblema: EMBLEMI[G.zonaI % EMBLEMI.length] };
+    if (tipo === 'canto') {
+      opz.indovinello = scegliIndovinello(z.indovinelli, l.n, m => (z.domande || [])[m] && trovaTerzina(z.domande[m].versi), G.zonaI * 3);
+      opz.terzina = opz.indovinello && trovaTerzina(opz.indovinello.rif);
+      if (!opz.terzina) tipo = CICLO_ENIGMI[(l.n + G.zonaI * 2) % CICLO_ENIGMI.length];
+    }
+    l.enigma = creaEnigma(tipo, liv, seme, opz);
   }
-  const E = l.enigma, tz = d && trovaTerzina(d.versi);
+  const E = l.enigma, tz = d && trovaTerzina(d.versi), libro = !!E.canto;
   cambiaModo('quiz');
   $('#qlap').textContent = 'LAPIDE ' + romano(l.n + 1);
-  $('#qverso').textContent = tz ? `CANTO ${romano(tz.c)} · VV. ${tz.n}–${tz.n + tz.v.length - 1}` : '';
+  // la serratura dei versi: al posto dell'incisione, dove cercare la risposta
+  $('#qverso').textContent = libro ? `LA RISPOSTA È NEL CANTO ${romano(E.canto)}` : tz ? `CANTO ${romano(tz.c)} · VV. ${tz.n}–${tz.n + tz.v.length - 1}` : '';
   $('#qdom').textContent = E.nome();
-  $('#qincisione').textContent = tz ? `«${tz.v.join(' ')}»` : '';
+  $('#qincisione').textContent = !libro && tz ? `«${tz.v.join(' ')}»` : '';
+  $('#qcanti').classList.toggle('via', !libro);
   $('#qspiega').innerHTML = hud.tasti(E.spiega());
   $('#qaiuto').textContent = ''; $('#qaiuto').classList.remove('on');
   $('#qchiedi').classList.toggle('via', !M.guida);
@@ -341,6 +353,15 @@ function chiediAiuto() {
   $('#qaiuto').innerHTML = `<b>Virgilio</b> ${hud.tasti(msg)}`; $('#qaiuto').classList.add('on');
 }
 $('#qchiedi').addEventListener('click', chiediAiuto);
+/* dalla lapide al libro dei canti e ritorno: l'enigma resta com'era */
+function dalQuizAiCanti() {
+  if (!Q || Q.chiuso) return;
+  const l = Q.l, canto = Q.E.canto;
+  mostra('quiz', false); Q = null;
+  G.tornaQuiz = l;
+  apriLettore({ daQuiz: true, canto });
+}
+$('#qcanti').addEventListener('click', dalQuizAiCanti);
 $('#qlascia').addEventListener('click', lasciaEnigma);
 tela.addEventListener('pointerdown', e => {
   if (!Q) return; e.preventDefault();
@@ -488,8 +509,9 @@ function chiudiMappa() { if (imbuto) imbuto.chiudi(); imbuto = null; mostra('map
 
 /* ---------- lettore dei canti ---------- */
 let LISTA = [];
-function apriLettore() {
-  if (G.modo !== 'gioco' || !M || M.P.morto) return;
+function apriLettore({ daQuiz = false, canto = 0 } = {}) {
+  if (!M || M.P.morto || (G.modo !== 'gioco' && !daQuiz)) return;
+  if (!daQuiz) G.tornaQuiz = null;
   ferma(); nascondiVersi();
   cambiaModo('lettore'); sfx('pagina');
   const z = STORIA.zone[G.zonaI];
@@ -510,7 +532,11 @@ function apriLettore() {
     corpo.appendChild(r);
   });
   if (!LISTA.length) corpo.innerHTML = '<p>I versi di questa zona arriveranno presto.</p>';
+  $('#lettore .chiudi').textContent = daQuiz ? 'Torna alla lapide (L)' : 'Chiudi (L)';
   mostra('lettore', true);
+  // dalla lapide: il libro si apre all'inizio del canto dove cercare
+  const k = canto ? LISTA.findIndex(t => t.c === canto) : -1;
+  if (k > 0) corpo.children[k].scrollIntoView({ block: 'start' }); else corpo.scrollTop = 0;
 }
 function leggi(i, tutto) {
   const righe = [...$('#lcorpo').children]; righe.forEach(r => r.classList.remove('on'));
@@ -523,7 +549,11 @@ function leggi(i, tutto) {
   });
 }
 $('#ltutto').addEventListener('click', () => leggi(0, true));
-function chiudiLettore() { voce.stop(); mostra('lettore', false); cambiaModo('gioco'); }
+function chiudiLettore() {
+  voce.stop(); mostra('lettore', false); cambiaModo('gioco');
+  const l = G.tornaQuiz; G.tornaQuiz = null;
+  if (l && M && G.inPartita && !l.risolta) apriQuiz(l);
+}
 
 /* ---------- pannelli: comandi, impostazioni, classifica ---------- */
 let dopoPannello = null;
@@ -594,7 +624,7 @@ $$('[data-ui]').forEach(b => b.addEventListener('click', e => {
   const v = b.dataset.ui;
   if (v === 'pausa') { if (G.modo === 'gioco') apriPausa(); else if (G.modo === 'pausa') riprendi(); }
   if (v === 'mappa') { if (G.modo === 'gioco') apriMappa(); else if (G.modo === 'mappa') chiudiMappa(); }
-  if (v === 'canti') { if (G.modo === 'gioco') apriLettore(); else if (G.modo === 'lettore') chiudiLettore(); }
+  if (v === 'canti') { if (G.modo === 'gioco') apriLettore(); else if (G.modo === 'lettore') chiudiLettore(); else if (G.modo === 'quiz') dalQuizAiCanti(); }
 }));
 
 /* ---------- menu da tastiera ---------- */
@@ -626,6 +656,7 @@ function gestisciTasti() {
     case 'lettore': if (I.pressed('canti') || I.pressed('pausa')) chiudiLettore(); break;
     case 'quiz':
       if (I.pressed('pausa')) lasciaEnigma();
+      else if (I.pressed('canti')) dalQuizAiCanti();
       else if (Q) for (const a of ['left', 'right', 'up', 'down', 'azione', 'spada']) if (I.pressed(a)) Q.E.tasto(a);
       break;
     case 'carta': if ((I.pressed('azione') || I.pressed('spada')) && G.cartaVai) G.cartaVai(); break;

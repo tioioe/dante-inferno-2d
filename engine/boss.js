@@ -314,7 +314,7 @@ export class Boss extends Nemico {
   aggiornaPosa(dt) {
     let obj, k = Math.min(1, dt * 14);
     const arma = this.def.stile.arma, gsp = arma === 'artigli' ? 70 : 60;
-    const G = { ...POSE.guardia, sp: gsp };
+    const G = { ...POSE.guardiaDemone, sp: gsp };
     const respiro = Math.sin(this.tt * (this.fase2 ? 4 : 2.4)) * 0.02;
     switch (this.stato) {
       case 'dorme': obj = { ...mix(POSE.fermo, POSE.fermo2, (Math.sin(this.tt * 1.2) + 1) / 2), sp: 30, tes: 8 }; k = Math.min(1, dt * 6); break;
@@ -332,7 +332,7 @@ export class Boss extends Nemico {
       case 'raffica': obj = Math.floor(this.t / 0.16) % 2 ? { ...POSE.lancio, sp: 200 } : { ...POSE.fendente, sp: 100 }; k = Math.min(1, dt * 24); break;
       case 'barcolla': obj = { ...POSE.colpito, sp: 140, tor: -26 }; k = Math.min(1, dt * 20); break;
       case 'stordito': obj = { ...POSE.stordito, tes: POSE.stordito.tes + Math.sin(this.tt * 3) * 6 }; k = Math.min(1, dt * 10); break;
-      case 'para': obj = { ...POSE.parata, sp: 175 }; k = Math.min(1, dt * 40); break;
+      case 'para': obj = { ...POSE.parataDemone, sp: 175 }; k = Math.min(1, dt * 40); break;
       case 'morente': obj = this.t < 1.2 ? { ...POSE.stordito, tor: 50 + Math.sin(this.tt * 25) * 4 } : POSE.morto; k = Math.min(1, dt * (this.t < 1.2 ? 8 : 3)); break;
       case 'morto': obj = POSE.morto; k = Math.min(1, dt * 4); break;
       default: obj = G;

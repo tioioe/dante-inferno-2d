@@ -507,7 +507,10 @@ class Bilancia extends Enigma {
 
 const TIPI = { leve: Leve, canali: Canali, sequenza: Sequenza, ruote: Ruote, mosaico: Mosaico, bilancia: Bilancia };
 export const NOMI_TIPI = Object.keys(TIPI);
+/* altri moduli aggiungono i loro enigmi (engine/enigmaCanti.js) */
+export function registraEnigma(nome, classe) { TIPI[nome] = classe; }
+export { Enigma, fondo, bagliore, cornice, testo };
 export function creaEnigma(tipo, liv, seme, opz = {}) {
   const T = TIPI[tipo] || Leve;
-  return new T(rng(seme), Math.max(0, Math.min(1, liv)), opz.emblema);
+  return new T(rng(seme), Math.max(0, Math.min(1, liv)), opz.emblema, opz);
 }

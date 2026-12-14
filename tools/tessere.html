@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Tessere — Dante · Inferno 2D</title>
+<style>
+  html, body { margin: 0; background: #0c0808; color: #d8c0a0; font: 13px serif; }
+  canvas { display: block; }
+  #nota { position: fixed; right: 8px; bottom: 6px; opacity: .6; }
+</style>
+</head>
+<body>
+<canvas id="tela"></canvas>
+<div id="nota">strumento per sviluppatori: le tessere della mappa con i colori di una zona (?zona=lussuria&s=72)</div>
+<script type="module">
+/* le tessere della mappa (engine/render.js) disegnate su una mappa finta, zona per zona */
+import { STORIA } from '../storie/inferno/storia.js';
+import { disegnaBlocco, pietraDi, ombreGrandi } from '../engine/render.js';
+import { SOLIDI } from '../engine/livello.js';
+
+const q = new URLSearchParams(location.search);
+const z = STORIA.zone.find(z => z.id === (q.get('zona') || 'lussuria')) || STORIA.zone[0];
+const T = z.tema, S = +(q.get('s') || 56);
+const righe = [
+  '                                        ',
+  ' ######   BBBBBB   ====xx   %%%%   IIII ',
+  ' ######   BBBBBB   ======   %%%%   IIII ',
+  ' ######   BBBBBB            %%%%   IIII ',
+  '                                        ',
+  ' ^^^^^^   HHHHHH   |   |    ____   #### ',
+  ' ######   ######   #   #    ####   #### ',
+  ' ############################## ####### ',
+  ' ############################## ####### ',
+  ' ############################## ####### '
+];
+const L = {
+  w: righe[0].length, h: righe.length,
+  tile(x, y) { if (x < 0 || x >= this.w || y >= this.h) return '#'; if (y < 0) return ' '; return righe[y][x]; },
+  solido(x, y) { return SOLIDI.has(this.tile(x, y)); }
+};
+const cv = document.getElementById('tela'), c = cv.getContext('2d');
+cv.width = L.w * S; cv.height = L.h * S;
+const g = c.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, T.cielo ? T.cielo[0] : '#100808'); g.addColorStop(1, T.cielo ? T.cielo[1] : '#1a0e0a');
+c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+c.setTransform(S, 0, 0, S, 0, 0);
+const tex = pietraDi(T);
+const strato = document.createElement('canvas'); strato.width = cv.width; strato.height = cv.height;
+const sc = strato.getContext('2d'); sc.setTransform(S, 0, 0, S, 0, 0);
+for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const ch = L.tile(x, y); if (ch !== ' ') disegnaBlocco(sc, L, x, y, ch, T, tex); }
+ombreGrandi(sc, L, -2, -2, L.w + 4, L.h + 4);
+c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(strato, 0, 0);
+c.setTransform(1, 0, 0, 1, 0, 0);
+c.fillStyle = '#d8c0a0'; c.font = '14px serif'; c.fillText(`${z.nome} — roccia, mattoni, lastre (x crepate), fango, ghiaccio, punte, ponte, scalabile, erba`, 8, 18);
+</script>
+</body>
+</html>

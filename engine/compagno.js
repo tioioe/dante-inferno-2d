@@ -8,8 +8,13 @@
    Parla con un fumetto sopra la testa (vedi main.js → dici()).
    ============================================================ */
 import { Giocatore } from './giocatore.js';
-import { POSE } from './figura.js';
+import { POSE, mix, insegui } from './figura.js';
+import { chiParla } from './dialogo.js';
 import { clamp } from './util.js';
+
+const BRACCIA = ['bA', 'aA', 'bP', 'aP'];
+/* i gesti di Virgilio quando sta fermo: un giro di una ventina di secondi */
+const OZIO = [[0, 'vFermo'], [5, 'vBarba'], [8.5, 'vFermo'], [12, 'vGuarda'], [14.5, 'vMani'], [16.5, 'vFermo'], [19, 'vIndica'], [21, null]];
 
 const DIST = 1.9;                 // distanza lungo la scia a cui la guida sta dietro
 const VMAX = 7.2;                 // velocità massima con cui recupera
@@ -52,7 +57,7 @@ export class Compagno {
     if (d < 0.04 && stato === u.stato) return;
     if (d > 6 && !forza) { this.riparti(); return; }  // Dante è stato spostato (ripresa, nuova zona)
     this.S += d;
-    this.scia.push({ x: P.x, y: P.y, s: this.S, stato, dir: P.dir, vy: P.vy, anim: P.anim && typeof P.anim === 'string' ? P.anim : null, t: P.t });
+    this.scia.push({ x: P.x, y: P.y, s: this.S, stato, dir: P.dir, vy: P.vy, anim: P.anim && typeof P.anim === 'string' ? P.anim : null, t: P.t, bordo: (P.anim && P.anim.b) || (stato === 'appeso' ? P.app : null), da: P.anim && P.anim.da });
   }
   passo(dt) {
     const P = this.M.P;
@@ -88,9 +93,11 @@ export class Compagno {
     let st = a.stato;
     if (!muove && A_TERRA.has(st)) st = 'fermo';
     if (st !== this.stato) { this.stato = st; this.t = a.stato === st ? a.t : 0; } else this.t += dt;
-    this.anim = a.anim;
+    // nelle salite e nelle discese il bordo serve per piantare le mani (come Dante)
+    this.anim = a.bordo && (st === 'sale' || st === 'scende') ? { b: a.bordo, da: a.da } : a.anim;
+    this.app = st === 'appeso' ? a.bordo : null;
     if (st === 'corsa' && Math.abs(this.vx) > 0.1) this.dir = Math.sign(this.vx);
-    else if (st === 'fermo') { if (this.fermo > 0.3 && Math.abs(P.x - this.x) > 0.3) this.dir = Math.sign(P.x - this.x); }
+    else if (st === 'fermo') { if (this.verso) this.dir = this.verso; else if (this.fermo > 0.3 && Math.abs(P.x - this.x) > 0.3) this.dir = Math.sign(P.x - this.x); }
     else this.dir = a.dir;
     if (muove) this.fase += Math.abs(this.s - prima) * (st === 'parete' ? 0.7 : 0.36);
     // la scia vecchia non serve più
@@ -128,12 +135,47 @@ export class Compagno {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (sc[m].s <= s) lo = m; else hi = m - 1; }
     return lo;
   }
-  /* la posa si calcola con le stesse regole di Dante, senza spada */
+  /* la posa: le stesse regole di Dante (salti, bordi, pareti), senza spada; sopra, i gesti suoi:
+     fermo giunge le mani, si liscia la barba, alza gli occhi, indica la via; parlando gesticola;
+     quando aspetta tiene le mani dietro la schiena; se si combatte si ritrae; camminando piano
+     va con le mani dietro la schiena, col busto un poco chino */
   aggiornaPosa(dt, tempo) {
-    const finto = this;
-    if (finto.stato === 'corsa') finto.vx = Math.sign(finto.vx || 1) * Math.min(Math.abs(finto.vx), 5.4);
-    const p = Giocatore.prototype.aggiornaPosa.call(finto, dt, tempo);
-    if (p && p.sp != null) p.sp = null;
-    return p || POSE.fermo;
+    if (this.stato === 'corsa') this.vx = Math.sign(this.vx || 1) * Math.min(Math.abs(this.vx), 5.4);
+    const prima = this.posa;
+    let p = Giocatore.prototype.aggiornaPosa.call(this, dt, tempo);
+    if (!p) return POSE.fermo;
+    if (p.sp != null) p.sp = null;
+    if (!prima) return p;
+    const P = this.M.P, parla = chiParla() === 'Virgilio';
+    if (this.stato !== 'fermo') { this.ozio = 0; this.verso = null; }
+    if (this.stato === 'fermo') {
+      this.ozio = (this.ozio || 0) + dt;
+      let obj;
+      this.verso = null;
+      if (parla) { obj = mix(POSE.vParla, POSE.vParla2, (Math.sin(tempo * 2.4) + 1) / 2); obj.tes += Math.sin(tempo * 6.1) * 3; }
+      else if (this.aspetta) obj = POSE.vAspetta;
+      else if (P.spada && this.nemicoVicino(5)) obj = POSE.vRiparo;
+      else {
+        const u = this.ozio % 21; let nome = 'vFermo';
+        for (const [t0, n] of OZIO) if (u >= t0 && n) nome = n;
+        obj = { ...POSE[nome] };
+        if (nome === 'vBarba') obj.aA += Math.sin(tempo * 3.2) * 9;           // la mano scende lungo la barba
+        this.verso = nome === 'vIndica' && Math.abs(P.vx) < 0.2 ? P.dir : null;   // indicando, si volta verso la strada
+      }
+      // il respiro
+      obj = { ...obj, h: obj.h + Math.sin(tempo * 1.4) * 0.006, tor: obj.tor + Math.sin(tempo * 1.4) * 1.2 };
+      this.posa = insegui(prima, obj, Math.min(1, dt * 6));
+    } else if (this.stato === 'corsa') {
+      // camminando: le gambe come il passo di Dante, il busto un poco chino; piano, le mani dietro la schiena
+      const v = Math.abs(this.vx) / 5.4, dietro = clamp(1.5 - v * 1.8, 0, 1);
+      const meta = dietro > 0 ? mix(p, POSE.vAspetta, dietro) : p, q = { ...p, tor: p.tor + 4 + dietro * 3 };
+      for (const c of BRACCIA) q[c] = prima[c] + (meta[c] - prima[c]) * Math.min(1, dt * 9);
+      this.posa = q;
+    }
+    return this.posa;
+  }
+  nemicoVicino(r) {
+    for (const n of this.M.nemici) if (!n.morto && Math.abs(n.x - this.x) < r && Math.abs(n.y - this.y) < 3) return true;
+    return false;
   }
 }

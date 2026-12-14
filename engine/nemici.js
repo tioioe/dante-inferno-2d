@@ -129,7 +129,7 @@ export class Nemico {
   aggiornaPosa(dt) {
     if (this.def.vola) return null;
     let obj, k = Math.min(1, dt * 14);
-    const G = { ...POSE.guardia, sp: this.def.stile.arma === 'artigli' ? 70 : 60 };
+    const G = { ...POSE.guardiaDemone, sp: this.def.stile.arma === 'artigli' ? 70 : 60 };
     switch (this.stato) {
       case 'ronda': obj = Math.abs(this.vx) > 0.1 ? ciclo(POSE.passo, this.fase) : mix(POSE.fermo, POSE.fermo2, (Math.sin(this.tt * 1.5) + 1) / 2); obj = { ...obj, sp: 30, tor: (obj.tor || 0) + 8 }; break;
       case 'insegue': obj = Math.abs(this.vx) > 0.1 ? { ...ciclo(POSE.passo, this.fase), sp: 60, bA: 60, aA: 80, tor: 12 } : { ...G, h: G.h + Math.sin(this.tt * 3) * 0.015 }; break;
@@ -137,7 +137,7 @@ export class Nemico {
       case 'colpo': obj = { ...POSE.fendente, sp: 98 }; k = Math.min(1, dt * 40); break;
       case 'barcolla': obj = { ...POSE.colpito, sp: 140, tor: -24 }; break;
       case 'stordito': obj = { ...POSE.stordito, tes: POSE.stordito.tes + Math.sin(this.tt * 7) * 10, tor: POSE.stordito.tor + Math.sin(this.tt * 3.5) * 6 }; k = Math.min(1, dt * 10); break;
-      case 'para': obj = { ...POSE.parata, sp: 175 }; k = Math.min(1, dt * 40); break;
+      case 'para': obj = { ...POSE.parataDemone, sp: 175 }; k = Math.min(1, dt * 40); break;
       case 'colpito': obj = { ...POSE.colpito, sp: 120 }; k = Math.min(1, dt * 30); break;
       case 'morto': obj = POSE.morto; k = Math.min(1, dt * 8); break;
       default: obj = G;

@@ -5,10 +5,58 @@
    Coordinate: x = centro, y = piedi. Unità = blocchi.
    ============================================================ */
 import { clamp, sgn } from './util.js';
-import { POSE, mix, ciclo, insegui } from './figura.js';
+import { POSE, mix, ciclo, insegui, giunti } from './figura.js';
+
+/* le mani della posa «appeso»: il corpo oscilla intorno a loro */
+const MANI_APPESO = giunti(POSE.appeso).manoA;
+const GIRA = new Set(['fermo', 'corsa', 'guardia', 'passoSpada', 'accovacciato', 'atterra']);   // stati in cui la girata si vede
+const liscio = u => u * u * (3 - 2 * u);
+
+/* il percorso del corpo quando ci si tira su da un bordo (k 0..1): prima il petto sale fino al bordo,
+   poi il ginocchio va sulla pietra, infine ci si alza. hw = mezza larghezza. Serve anche al visore delle pose. */
+export function percorsoSale(b, k, hw = FIS.MEZZA) {
+  const y0 = b.r + FIS.APPESO, x0 = b.muro - b.d * (hw + 0.04), xm = b.muro + b.d * 0.08, x1 = b.muro + b.d * 0.45;
+  if (k < 0.4) return [x0, y0 + (b.r + 0.95 - y0) * liscio(k / 0.4)];
+  if (k < 0.68) { const u = (k - 0.4) / 0.28; return [x0 + (xm - x0) * liscio(u), b.r + 0.95 - 0.72 * liscio(u)]; }
+  const u = (k - 0.68) / 0.32; return [xm + (x1 - xm) * liscio(u), b.r + 0.23 - 0.23 * liscio(u)];
+}
+/* il contrario: dal pavimento ci si cala fino ad appendersi */
+export function percorsoScende(da, b, k, hw = FIS.MEZZA) {
+  const y1 = b.r + FIS.APPESO, x1 = b.muro - b.d * (hw + 0.04), xm = b.muro + b.d * 0.08;
+  if (k < 0.3) { const u = liscio(k / 0.3); return [da[0] + (xm - da[0]) * u, da[1] + (b.r + 0.23 - da[1]) * u]; }
+  if (k < 0.62) { const u = liscio((k - 0.3) / 0.32); return [xm + (x1 - xm) * u, b.r + 0.23 + 0.72 * u]; }
+  return [x1, b.r + 0.95 + (y1 - b.r - 0.95) * liscio((k - 0.62) / 0.38)];
+}
+/* braccio a due ossa che porta la mano su un punto (angoli assoluti, 0 = giù, 90 = avanti):
+   il gomito si piega dalla parte lontana dal bordo */
+/* un punto del bordo (b: muro, r, d) nelle coordinate della figura f (piedi = origine) */
+function puntoBordo(f, b, dx, dy = 0.03) { const d = f.dir || 1; return [(b.muro + b.d * dx - f.x) * d, b.r + dy - f.y]; }
+/* le mani sul bordo mentre ci si tira su, ci si cala o si sta appesi; peso 0..1 */
+function maniSulBordo(f, obj, b, peso, spigolo = false) {
+  if (peso <= 0) return obj;
+  const j = giunti(obj);
+  // appesi: le dita sullo spigolo; tirandosi su: i palmi sulla pietra
+  const tA = spigolo ? puntoBordo(f, b, -0.02) : puntoBordo(f, b, 0.1), tP = spigolo ? puntoBordo(f, b, 0.05, 0.0) : puntoBordo(f, b, 0.24);
+  const A = braccioVerso(j.spalla, tA), P = braccioVerso(j.spalla, tP);
+  const m = (x, y) => x + (y - x) * peso;
+  return { ...obj, bA: m(obj.bA, A.b), aA: m(obj.aA, A.a), bP: m(obj.bP, P.b), aP: m(obj.aP, P.a) };
+}
+function braccioVerso(sp, t) {
+  const L1 = 0.29, L2 = 0.27, dx = t[0] - sp[0], dy = t[1] - sp[1];
+  const d = clamp(Math.hypot(dx, dy), 0.06, L1 + L2 - 0.001), a = Math.atan2(dx, dy);
+  const phi = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+  let best = null;
+  for (const sg of [1, -1]) {
+    const ab = a + sg * phi, gx = sp[0] + Math.sin(ab) * L1, gy = sp[1] + Math.cos(ab) * L1;
+    const aa = Math.atan2(t[0] - gx, t[1] - gy);
+    if (!best || gx < best.gx) best = { gx, b: ab * 180 / Math.PI, a: aa * 180 / Math.PI };
+  }
+  return best;
+}
 
 export const FIS = {
   G: 34, VMAX: 24, CORSA: 5.4, PASSO: 2.5, ACC: 42, DEC: 46, ARIA: 7,     // PASSO: senza il tasto CORRI si cammina
+  FRENA: 30,            // corsa invertita: la frenata a piedi puntati dura un attimo (si vede, come in Prince of Persia)
   SALTO_SU: 10.6, SALTO_AVANTI: [3.4, 9.2], SALTO_CORSA: [6.3, 8.8],
   ALTO: 1.7, BASSO: 1.08, MEZZA: 0.27,
   MANI: 2.05,           // altezza delle mani sopra i piedi con le braccia alzate
@@ -106,6 +154,8 @@ export class Giocatore {
     return null;
   }
   appendi(b) {
+    // l'aggancio fa oscillare il corpo: tanto più quanto più veloce si arrivava
+    this.oscilla = clamp(Math.abs(this.vx) * 2.2 + Math.max(0, this.vy) * 0.9 + 3, 3, 15);
     this.app = b; this.dir = b.d; this.x = b.muro - b.d * (this.hw + 0.04); this.y = b.r + FIS.APPESO;
     this.vx = this.vy = 0; this.vai('appeso'); this.g.sfx('aggrappa'); this.hh = FIS.ALTO;
   }
@@ -236,14 +286,20 @@ export class Giocatore {
       const suolo = L.tile(Math.floor(this.x), Math.round(this.y));
       const vbase = this.g.input.corre ? (this.g.input.corre() ? FIS.CORSA : FIS.PASSO) : FIS.CORSA;
       const presa = suolo === 'I' ? 0.2 : 1, vmax = suolo === '%' ? Math.min(vbase, FIS.CORSA * 0.48) : vbase;
+      this.frena = false; this.arresto = false; this.parte = false;
       if (asse) {
-        if (asse !== this.dir && Math.abs(this.vx) > 2) { this.vx -= sgn(this.vx) * FIS.DEC * 1.4 * presa * dt; }
-        else { this.dir = asse; this.vx = clamp(this.vx + asse * FIS.ACC * presa * dt, -vmax, vmax); }
+        if (asse !== this.dir && Math.abs(this.vx) > 2) {
+          this.vx -= sgn(this.vx) * FIS.FRENA * presa * dt; this.frena = true;      // corsa invertita: si frena puntando i piedi
+          if (Math.random() < dt * 30) this.g.eventi.polvere && this.g.eventi.polvere(this.x + this.dir * 0.25, this.y, 1);
+        }
+        else { this.dir = asse; this.parte = Math.abs(this.vx) < vmax * 0.85; this.vx = clamp(this.vx + asse * FIS.ACC * presa * dt, -vmax, vmax); }
         if (Math.abs(this.vx) > vmax) this.vx = sgn(this.vx) * Math.max(vmax, Math.abs(this.vx) - FIS.DEC * dt);
         if (this.stato !== 'corsa') this.vai('corsa');
       } else {
+        this.arresto = Math.abs(this.vx) > 2.6;
         const v = Math.abs(this.vx) - FIS.DEC * presa * dt; this.vx = v > 0 ? sgn(this.vx) * v : 0;
         if (this.vx === 0 && this.stato === 'corsa') this.vai('fermo');
+        else if (this.vx === 0 && s === 'atterra' && this.t >= (this.anim || 0.1)) this.vai('fermo');    // finito l'atterraggio si torna in piedi
       }
       this.fisicaTerra(dt, this.vx); return;
     }
@@ -307,18 +363,14 @@ export class Giocatore {
     }
     if (s === 'sale') {
       const b = this.anim.b, T = 0.62, k = clamp(this.t / T, 0, 1);
-      const y0 = b.r + FIS.APPESO, x0 = b.muro - b.d * (this.hw + 0.04), x1 = b.muro + b.d * 0.45;
-      if (k < 0.55) { const u = k / 0.55; this.y = y0 + (b.r + 0.35 - y0) * (1 - Math.pow(1 - u, 2)); this.x = x0; }
-      else { const u = (k - 0.55) / 0.45; this.y = b.r + 0.35 - 0.35 * u; this.x = x0 + (x1 - x0) * u; }
-      if (k >= 1) { this.x = x1; this.y = b.r; this.vai('fermo'); this.aTerra = true; this.apice = this.y; }
+      [this.x, this.y] = percorsoSale(b, k, this.hw);
+      if (k >= 1) { this.x = b.muro + b.d * 0.45; this.y = b.r; this.vai('fermo'); this.aTerra = true; this.apice = this.y; }
       return;
     }
     if (s === 'scende') {
       const { da, b } = this.anim, T = 0.48, k = clamp(this.t / T, 0, 1);
-      const x1 = b.muro - b.d * (this.hw + 0.04), y1 = b.r + FIS.APPESO;
-      if (k < 0.45) { const u = k / 0.45; this.x = da[0] + (x1 - da[0]) * u; this.y = da[1] + 0.3 * u; }
-      else { const u = (k - 0.45) / 0.55; this.x = x1; this.y = da[1] + 0.3 + (y1 - da[1] - 0.3) * u; }
-      if (k >= 1) { this.app = b; this.x = x1; this.y = y1; this.vai('appeso'); }
+      [this.x, this.y] = percorsoScende(da, b, k, this.hw);
+      if (k >= 1) { this.app = b; this.x = b.muro - b.d * (this.hw + 0.04); this.y = b.r + FIS.APPESO; this.vai('appeso'); }
       return;
     }
     if (s === 'parete') {
@@ -456,13 +508,34 @@ export class Giocatore {
   /* ---------- posa da disegnare ---------- */
   aggiornaPosa(dt, tempo) {
     const s = this.stato; let obj, k = Math.min(1, dt * 14);
+    // la girata: quando cambia il verso la figura si stringe e si volta (stile Prince of Persia)
+    if (this._dir == null) this._dir = this.dir;
+    if (this.dir !== this._dir) { this._dir = this.dir; if (GIRA.has(s)) this.giroT = 0; }
+    this.giroT = (this.giroT ?? 9) + dt;
+    const ug = this.giroT / 0.15;
+    this.sx = ug < 1 ? (ug < 0.5 ? -Math.max(0.16, 1 - ug * 2) : Math.max(0.16, ug * 2 - 1)) : 1;
+    // fermandosi da una corsa veloce il peso resta indietro per un attimo
+    if (s === 'corsa') this._vCorsa = Math.abs(this.vx);
+    if (s !== this._s) { if (s === 'fermo' && this._s === 'corsa' && (this._vCorsa || 0) > 3) this.arrestoT = 0.24; this._s = s; }
+    if (this.arrestoT > 0) this.arrestoT -= dt;
+    const vy = this.vy || 0;
     switch (s) {
-      case 'fermo': obj = mix(POSE.fermo, POSE.fermo2, (Math.sin(tempo * 1.6) + 1) / 2); k = Math.min(1, dt * 10); break;
+      case 'fermo': {
+        obj = mix(POSE.fermo, POSE.fermo2, (Math.sin(tempo * 1.6) + 1) / 2); k = Math.min(1, dt * 10);
+        if (this.arrestoT > 0) { obj = mix(obj, POSE.arresto, this.arrestoT / 0.24); k = Math.min(1, dt * 24); }
+        // fermo a lungo: si guarda intorno, alza gli occhi
+        else if (this.t > 5) { const u = (this.t - 5) % 8; if (u < 2.6) { const q = Math.sin(u / 2.6 * Math.PI); obj = { ...obj, tes: obj.tes - 16 * q, tor: obj.tor - 3 * q, bP: obj.bP + 10 * q }; } }
+        break;
+      }
       case 'corsa': {
         // camminata sotto il passo, corsa sopra, e una fusione morbida in mezzo (niente scatti quando si preme o si lascia SHIFT)
         const v = Math.abs(this.vx) / FIS.CORSA, pa = ciclo(POSE.passo, this.fase);
         obj = v < 0.18 ? mix(POSE.fermo, pa, v / 0.18) : v < 0.5 ? pa : v < 0.72 ? mix(pa, ciclo(POSE.corsa, this.fase), (v - 0.5) / 0.22) : ciclo(POSE.corsa, this.fase);
-        k = Math.min(1, dt * 20); break;
+        k = Math.min(1, dt * 20);
+        if (this.frena) { obj = mix(obj, POSE.frenata, clamp(Math.abs(this.vx) / 3.5, 0.55, 1)); k = Math.min(1, dt * 22); }
+        else if (this.arresto) obj = mix(obj, POSE.arresto, 0.7);
+        else if (this.parte && v > 0.3) obj = { ...obj, tor: obj.tor + 10 * clamp(1.2 - v, 0, 1), tes: obj.tes - 4 };    // partenza: il busto avanti
+        break;
       }
       case 'accovacciato': obj = POSE.accovacciato; break;
       case 'slancio': obj = POSE.slancio; k = Math.min(1, dt * 30); break;
@@ -473,14 +546,52 @@ export class Giocatore {
           if (A.t > 0.16) obj = { ...obj, sp: A.t < 0.3 ? c[2].sp : null };
           k = A.t < 0.1 ? Math.min(1, dt * 60) : Math.min(1, dt * 18); break;
         }
-        obj = this.anim === 'lungo' ? POSE.saltoLungo : this.anim === 'caduta' ? POSE.caduta : (this.vy < 0 ? POSE.saltoSu : mix(POSE.saltoSu, POSE.caduta, clamp(this.vy / 10, 0, 1))); k = Math.min(1, dt * 12); break;
-      case 'atterra': obj = POSE.atterra; k = Math.min(1, dt * 30); break;
-      case 'appeso': obj = { ...POSE.appeso, cA: POSE.appeso.cA + Math.sin(tempo * 2.4) * 4, cP: POSE.appeso.cP - Math.sin(tempo * 2.4) * 4 }; k = Math.min(1, dt * 25); break;
-      case 'sale': { const u = clamp(this.t / 0.62, 0, 1); obj = u < 0.45 ? mix(POSE.appeso, POSE.tirasu, u / 0.45) : u < 0.75 ? mix(POSE.tirasu, POSE.ginocchio, (u - 0.45) / 0.3) : mix(POSE.ginocchio, POSE.fermo, (u - 0.75) / 0.25); k = 1; break; }
-      case 'scende': { const u = clamp(this.t / 0.48, 0, 1); obj = u < 0.4 ? mix(POSE.fermo, POSE.ginocchio, u / 0.4) : u < 0.7 ? mix(POSE.ginocchio, POSE.tirasu, (u - 0.4) / 0.3) : mix(POSE.tirasu, POSE.appeso, (u - 0.7) / 0.3); k = 1; break; }
-      case 'sguaina': obj = mix(POSE.fermo, POSE.guardia, clamp(this.t / 0.26, 0, 1)); obj.sp = this.t > 0.12 ? POSE.guardia.sp : null; k = 1; break;
-      case 'rinfodera': obj = mix(POSE.guardia, POSE.fermo, clamp(this.t / 0.26, 0, 1)); obj.sp = this.t < 0.14 ? POSE.guardia.sp : null; k = 1; break;
-      case 'guardia': obj = { ...POSE.guardia, h: POSE.guardia.h + Math.sin(tempo * 3) * 0.01, sp: POSE.guardia.sp + Math.sin(tempo * 2.2) * 3 }; k = Math.min(1, dt * 16); break;
+        // le fasi del salto seguono la velocità verticale: stacco, volo, apice, discesa
+        if (this.anim === 'lungo') obj = vy < -3 ? mix(POSE.stacco, POSE.saltoLungo, clamp((vy + 8.8) / 5.8, 0, 1)) : vy < 2 ? POSE.saltoLungo : mix(POSE.saltoLungo, POSE.lungoScende, clamp((vy - 2) / 5, 0, 1));
+        else if (this.anim === 'avanti') obj = vy < -2.5 ? POSE.saltoAvanti : vy < 3 ? mix(POSE.saltoAvanti, POSE.saltoApice, (vy + 2.5) / 5.5) : mix(POSE.saltoApice, POSE.lungoScende, clamp((vy - 3) / 5, 0, 1));
+        else if (this.anim === 'su') obj = vy < -4 ? POSE.saltoSu : vy < 2 ? mix(POSE.saltoSu, POSE.saltoApice, (vy + 4) / 6) : mix(POSE.saltoApice, POSE.caduta, clamp((vy - 2) / 6, 0, 1));
+        else {
+          obj = POSE.caduta;
+          // si cade a lungo: le braccia mulinano
+          if (this.t > 0.32 && vy > 8) obj = mix(POSE.caduta, ciclo(POSE.cadutaLunga, tempo * 2.4), clamp((this.t - 0.32) * 4, 0, 1));
+        }
+        k = Math.min(1, dt * 13); break;
+      case 'atterra': {
+        const dur = typeof this.anim === 'number' ? this.anim : 0.1, u = clamp(this.t / dur, 0, 1);
+        if (dur >= 0.3) obj = u < 0.5 ? POSE.atterraPesante : mix(POSE.atterraPesante, POSE.fermo, (u - 0.5) / 0.5);     // atterraggio pesante: ginocchio e mano a terra
+        else obj = u < 0.45 ? POSE.atterra : mix(POSE.atterra, POSE.fermo, (u - 0.45) / 0.55);
+        k = Math.min(1, dt * 30); break;
+      }
+      case 'appeso': {
+        // il corpo oscilla intorno alle mani: forte all'aggancio, poi si calma; le gambe seguono in ritardo
+        const A = (this.oscilla || 3) * Math.exp(-this.t * 1.7), w = 6.2;
+        const th = A * Math.sin(this.t * w) + Math.sin(tempo * 1.3) * 1.1, gam = A * Math.cos(this.t * w) * 0.9;
+        obj = { ...POSE.appeso, cA: POSE.appeso.cA + Math.sin(tempo * 2.4) * 4 - gam, cP: POSE.appeso.cP - Math.sin(tempo * 2.4) * 4 - gam, gA: POSE.appeso.gA - gam * 1.4, gP: POSE.appeso.gP - gam * 1.2 };
+        // le mani stringono lo spigolo del bordo; il corpo oscilla intorno a loro
+        let [hx, hy] = MANI_APPESO;
+        if (this.app) { obj = maniSulBordo(this, obj, this.app, 1, true); [hx, hy] = puntoBordo(this, this.app, -0.02); }
+        const c = Math.cos(th * Math.PI / 180), sn = Math.sin(th * Math.PI / 180);
+        obj.rot = th; obj.ox = hx - (hx * c - hy * sn); obj.oy = hy - (hx * sn + hy * c);
+        k = Math.min(1, dt * 25); break;
+      }
+      case 'sale': {
+        // ci si tira su in tre tempi: il petto sale fino al bordo, il ginocchio va sulla pietra, ci si alza;
+        // le mani restano piantate sul bordo finché servono
+        const u = clamp(this.t / 0.62, 0, 1);
+        obj = u < 0.2 ? mix(POSE.appeso, POSE.tirasu, u / 0.2) : u < 0.4 ? mix(POSE.tirasu, POSE.gomiti, (u - 0.2) / 0.2) : u < 0.68 ? mix(POSE.gomiti, POSE.ginocchio, (u - 0.4) / 0.28) : mix(POSE.ginocchio, POSE.fermo, (u - 0.68) / 0.32);
+        if (this.anim && this.anim.b) obj = maniSulBordo(this, obj, this.anim.b, u < 0.62 ? 1 : clamp(1 - (u - 0.62) / 0.16, 0, 1));
+        k = 1; break;
+      }
+      case 'scende': {
+        const u = clamp(this.t / 0.48, 0, 1);
+        obj = u < 0.3 ? mix(POSE.fermo, POSE.ginocchio, u / 0.3) : u < 0.62 ? mix(POSE.ginocchio, POSE.gomiti, (u - 0.3) / 0.32) : u < 0.82 ? mix(POSE.gomiti, POSE.tirasu, (u - 0.62) / 0.2) : mix(POSE.tirasu, POSE.appeso, (u - 0.82) / 0.18);
+        if (this.anim && this.anim.b) obj = maniSulBordo(this, obj, this.anim.b, clamp((u - 0.2) / 0.14, 0, 1));
+        k = 1; break;
+      }
+      // la spada: la mano va all'elsa sul fianco, la lama esce in un arco sopra la testa, poi in guardia
+      case 'sguaina': { const u = this.t; obj = u < 0.07 ? mix(POSE.fermo, POSE.manoFodero, u / 0.07) : u < 0.17 ? mix(POSE.manoFodero, POSE.estrae, (u - 0.07) / 0.1) : mix(POSE.estrae, POSE.guardia, clamp((u - 0.17) / 0.09, 0, 1)); obj.sp = u < 0.08 ? null : u < 0.17 ? 228 - (u - 0.08) / 0.09 * 70 : obj.sp; k = 1; break; }
+      case 'rinfodera': { const u = this.t; obj = u < 0.09 ? mix(POSE.guardia, POSE.estrae, u / 0.09) : u < 0.19 ? mix(POSE.estrae, POSE.manoFodero, (u - 0.09) / 0.1) : mix(POSE.manoFodero, POSE.fermo, clamp((u - 0.19) / 0.07, 0, 1)); obj.sp = u < 0.09 ? obj.sp : u < 0.18 ? 158 + (u - 0.09) / 0.09 * 70 : null; k = 1; break; }
+      case 'guardia': obj = { ...POSE.guardia, h: POSE.guardia.h + Math.sin(tempo * 3) * 0.01, sp: POSE.guardia.sp + Math.sin(tempo * 2.2) * 3, aP: POSE.guardia.aP + Math.sin(tempo * 2.2 + 1) * 4 }; k = Math.min(1, dt * 16); break;
       case 'passoSpada': { const u = clamp(this.t / 0.3, 0, 1); const avanti = this.anim.d === this.dir; const base = POSE.guardia; obj = { ...base, cA: base.cA + Math.sin(u * Math.PI) * (avanti ? 16 : -10), cP: base.cP + Math.sin(u * Math.PI) * (avanti ? -6 : 14), gP: base.gP - Math.sin(u * Math.PI) * 20, h: base.h + Math.sin(u * Math.PI) * 0.03 }; k = Math.min(1, dt * 20); break; }
       // carica (anticipo) → fendente rapido → la lama prosegue oltre (follow-through) → ritorno in guardia
       case 'carica': obj = mix(POSE.guardia, POSE.caricaColpo, clamp(this.t / 0.06, 0, 1)); k = Math.min(1, dt * 60); break;
@@ -497,7 +608,8 @@ export class Giocatore {
       case 'risorge': obj = this.posaRisorgi || POSE.morto; k = Math.min(1, dt * 6); break;
       default: obj = POSE.fermo;
     }
-    if (this.spada && obj.sp == null && !['sguaina', 'rinfodera'].includes(s)) obj = { ...obj, sp: 64 };
+    if (ug < 1 && !this.spada && GIRA.has(s)) obj = mix(obj, POSE.girata, Math.sin(ug * Math.PI) * 0.8);
+    if (this.spada && obj.sp == null && !['sguaina', 'rinfodera'].includes(s)) obj = { ...obj, sp: POSE.guardia.sp };
     this.posa = insegui(this.posa, obj, k);
     return this.posa;
   }

@@ -10,6 +10,7 @@ import { NASTRO } from './nastro.js';
 import { VOCE } from './voce.js';
 import { INCONTRI, MINACCE } from './incontri.js';
 import { SPECIALI } from './speciali.js';
+import { INDOVINELLI } from './indovinelli.js';
 import { sfondoAntinferno, sfondoLimbo, sfondoLussuria, sfondoGola, sfondoAvarizia, sfondoStige, sfondoEresia, sfondoViolenza, sfondoMalebolge, sfondoCocito } from './sfondi.js';
 import { scenaBarca, apriImbuto, scenaLucifero, scenaUscita, scenaPurgatorio } from './scene3d.js';
 
@@ -323,6 +324,6 @@ export const STORIA = {
 
 // gli incontri e le minacce dei guardiani (storie/inferno/incontri.js)
 for (const z of STORIA.zone) {
-  z.personaggi = INCONTRI[z.id] || []; z.speciali = SPECIALI[z.id] || {};
+  z.personaggi = INCONTRI[z.id] || []; z.speciali = SPECIALI[z.id] || {}; z.indovinelli = INDOVINELLI[z.id] || null;
   for (const [k, d] of Object.entries(z.tipi || {})) if (d.boss && MINACCE[k]) d.boss.minaccia = MINACCE[k];
 }

@@ -43,6 +43,9 @@ export const POSE = {
   parata: P({ h: 0.8, tor: 0, tes: -8, cA: 20, gA: 4, cP: -24, gP: -14, bA: 96, aA: 150, bP: 70, aP: 120, sp: 178 }),
   // il contraccolpo di una parata riuscita: indietro col busto, lama alta che vibra
   parataColpo: P({ h: 0.78, tor: -12, tes: -14, cA: 14, gA: 2, cP: -30, gP: -20, bA: 104, aA: 156, bP: 60, aP: 100, sp: 188 }),
+  // guardia e parata dei demoni (Dante ha le sue, da schermidore: più sotto)
+  guardiaDemone: P({ h: 0.8, tor: 6, tes: -4, cA: 26, gA: 6, cP: -24, gP: -14, bA: 58, aA: 84, bP: 100, aP: 150, sp: 64 }),
+  parataDemone: P({ h: 0.8, tor: 0, tes: -8, cA: 20, gA: 4, cP: -24, gP: -14, bA: 96, aA: 150, bP: 70, aP: 120, sp: 178 }),
   // pose dei grandi demoni (boss)
   ruggito: P({ h: 0.84, tor: -22, tes: -26, cA: 22, gA: 6, cP: -26, gP: -16, bA: 140, aA: 168, bP: 120, aP: 150, sp: 170 }),
   stordito: P({ h: 0.5, tor: 40, tes: 22, cA: 88, gA: 0, cP: -8, gP: -88, bA: 20, aA: 10, bP: 10, aP: 0, sp: 20 }),
@@ -56,6 +59,19 @@ export const POSE = {
   beve: P({ tor: -6, tes: -24, bA: 120, aA: -30, bP: -6, aP: 8 }),
   saluto: P({ tor: 0, tes: -6, bA: 150, aA: 170, bP: -6, aP: 6 })
 };
+
+/* ---------- Virgilio: un'ombra antica, composta e gentile ---------- */
+Object.assign(POSE, {
+  vFermo: P({ h: 0.87, tor: 3, tes: -2, cA: 4, gA: 1, cP: -4, gP: -2, bA: 18, aA: 82, bP: 14, aP: 76 }),            // mani giunte in vita
+  vBarba: P({ h: 0.87, tor: 5, tes: 8, cA: 4, gA: 1, cP: -4, gP: -2, bA: 34, aA: 156, bP: 16, aP: 78 }),           // si liscia la barba, pensoso
+  vIndica: P({ h: 0.87, tor: -2, tes: -6, cA: 8, gA: 2, cP: -8, gP: -4, bA: 96, aA: 100, bP: -8, aP: 8 }),        // indica la via
+  vParla: P({ h: 0.87, tor: 1, tes: -4, cA: 5, gA: 1, cP: -5, gP: -3, bA: 46, aA: 126, bP: 10, aP: 40 }),          // gesticola parlando
+  vParla2: P({ h: 0.87, tor: 4, tes: 2, cA: 5, gA: 1, cP: -5, gP: -3, bA: 70, aA: 96, bP: 22, aP: 70 }),
+  vAspetta: P({ h: 0.87, tor: -2, tes: -4, cA: 6, gA: 1, cP: -6, gP: -3, bA: -28, aA: -70, bP: -24, aP: -66 }),   // le mani dietro la schiena
+  vGuarda: P({ h: 0.88, tor: -4, tes: -20, cA: 4, gA: 1, cP: -4, gP: -2, bA: 30, aA: 120, bP: 14, aP: 76 }),       // alza lo sguardo, la mano a riparo degli occhi
+  vRiparo: P({ h: 0.8, tor: -10, tes: 6, cA: 22, gA: 6, cP: -24, gP: -14, bA: 110, aA: 150, bP: 30, aP: 70 }),     // si ritrae quando si combatte
+  vMani: P({ h: 0.87, tor: 2, tes: -2, cA: 4, gA: 1, cP: -4, gP: -2, bA: 40, aA: 70, bP: 36, aP: 64 })            // le mani aperte, come a spiegare
+});
 
 /* scambia lati A/P (per la seconda metà dei cicli) */
 function scambia(p) { return { ...p, bA: p.bP, aA: p.aP, bP: p.bA, aP: p.aA, cA: p.cP, gA: p.gP, cP: p.cA, gP: p.gA }; }
@@ -124,6 +140,7 @@ const DANTE = {
 };
 /* Virgilio: toga grigio-azzurra da ombra antica, barba bianca, alloro */
 export const VIRGILIO = {
+  lunga: true,
   tunica: '#6f7f8e', tunicaS: '#3c4652', tunicaL: '#a4b4c2', calze: '#4a4440', calzeS: '#2e2a28', scarpe: '#5a4430',
   pelle: '#d8c0a8', pelleS: '#a8907a', cuffia: '#ece8e0', alloro: '#5a8a3a', alloroL: '#9ac860', cintura: '#8a7a5a', oro: '#c8c0a8', barba: '#e8e4dc', virgilio: true
 };
@@ -132,7 +149,7 @@ export const VIRGILIO = {
    opz: { dir:1|-1, spada:bool (fodero se false), luce: 0..1 bagliore della lama, alfa, lampo:bool (ferito) } */
 export function disegnaDante(ctx, x, y, p, opz = {}) {
   const C = opz.C || DANTE, d = opz.dir || 1;
-  ctx.save(); ctx.translate(x + (p.ox || 0) * d, y + (p.oy || 0)); ctx.scale(d, 1);
+  ctx.save(); ctx.translate(x + (p.ox || 0) * d, y + (p.oy || 0)); ctx.scale(d * (opz.sx ?? 1), 1);   // sx: la girata (la figura si stringe e si volta)
   if (p.rot) ctx.rotate(p.rot * R);
   if (opz.alfa != null) ctx.globalAlpha = opz.alfa;
   // ferito: la figura (e solo lei) si accende di rosso
@@ -158,8 +175,9 @@ export function disegnaDante(ctx, x, y, p, opz = {}) {
   // --- braccio vicino ---
   arto(ctx, j.spalla, j.gomA, j.manoA, 0.13, 0.11, C.tunica);
   osso(ctx, j.gomA, j.manoA, 0.035, 'rgba(255,140,120,.25)');
-  cerchio(ctx, j.manoA, 0.055, C.pelle);
   if (p.sp != null) lama(ctx, j.manoA, p.sp, opz.luce || 0);
+  cerchio(ctx, j.manoA, 0.055, C.pelle);
+  if (p.sp != null) { const dl = dir(p.sp); cerchio(ctx, [j.manoA[0] + dl[0] * 0.025, j.manoA[1] + dl[1] * 0.025], 0.04, C.pelleS); }   // le dita chiuse sull'impugnatura
   ctx.restore();
   return j;
 }
@@ -176,6 +194,9 @@ function veste(ctx, j, p, C, fl) {
   const orlo = (gin, cav) => { const dx = cav[0] - gin[0], dy = cav[1] - gin[1]; return [gin[0] + dx * ko, gin[1] + dy * ko]; };
   const oA = orlo(j.ginA, j.cavA), oP = orlo(j.ginP, j.cavP);
   const fronte = [...(oA[0] > oP[0] ? oA : oP)], retro = [...(oA[0] > oP[0] ? oP : oA)];
+  // a gambe molto divaricate (salto lungo, frenata) l'orlo non si apre a ventaglio: resta largo quanto la stoffa
+  const apre = fronte[0] - retro[0], MAX = C.lunga ? 0.62 : 0.5;
+  if (apre > MAX) { const m = (fronte[0] + retro[0]) / 2, my = Math.min(fronte[1], retro[1]); fronte[0] = m + MAX / 2; retro[0] = m - MAX / 2; fronte[1] = retro[1] = my + Math.abs(fronte[1] - retro[1]) * 0.3; }
   // moto secondario: il panno resta indietro nella corsa, si solleva cadendo
   if (fl) { fronte[0] += fl.x * 0.55; fronte[1] += fl.y * 0.8; retro[0] += fl.x * 1.15; retro[1] += fl.y; }
   const g = ctx.createLinearGradient(sB[0], 0, sF[0] + 0.1, 0); g.addColorStop(0, C.tunicaS); g.addColorStop(0.55, C.tunica); g.addColorStop(1, C.tunicaL);
@@ -260,31 +281,65 @@ function testaVirgilio(ctx, C) {
 }
 
 function lama(ctx, mano, ang, luce) {
-  const d = dir(ang), lx = d[0], ly = d[1];
-  const pg = [mano[0] - lx * 0.12, mano[1] - ly * 0.12];                 // pomolo
-  const punta = [mano[0] + lx * 0.78, mano[1] + ly * 0.78];
-  const nx = -ly, ny = lx;
-  // lama
-  const g = ctx.createLinearGradient(mano[0], mano[1], punta[0], punta[1]); g.addColorStop(0, '#f4f2ee'); g.addColorStop(1, '#9aa2ac');
+  const d = dir(ang), lx = d[0], ly = d[1], nx = -ly, ny = lx;
+  const at = (k, w = 0) => [mano[0] + lx * k + nx * w, mano[1] + ly * k + ny * w];
+  const LUNG = 0.78, B = 0.075, W = 0.034;
+  // la lama: due facce, una in luce e una in ombra; il riflesso cambia con l'angolo
+  const luceF = 0.5 + 0.5 * Math.sin(ang * R * 1.6 + 0.7);
+  const a1 = at(B, W), a2 = at(B, -W), p1 = at(LUNG - 0.13, W * 0.72), p2 = at(LUNG - 0.13, -W * 0.72), pu = at(LUNG);
+  const g = ctx.createLinearGradient(a1[0], a1[1], a2[0], a2[1]);
+  g.addColorStop(0, `rgb(${200 + 55 * luceF | 0},${200 + 52 * luceF | 0},${198 + 50 * luceF | 0})`);
+  g.addColorStop(0.48, `rgb(${170 + 40 * luceF | 0},${176 + 38 * luceF | 0},${184 + 34 * luceF | 0})`);
+  g.addColorStop(0.52, '#6c7480'); g.addColorStop(1, '#4a525c');
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.moveTo(mano[0] + lx * 0.06 + nx * 0.03, mano[1] + ly * 0.06 + ny * 0.03); ctx.lineTo(punta[0], punta[1]); ctx.lineTo(mano[0] + lx * 0.06 - nx * 0.03, mano[1] + ly * 0.06 - ny * 0.03); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 0.008; ctx.beginPath(); ctx.moveTo(mano[0] + lx * 0.08, mano[1] + ly * 0.08); ctx.lineTo(punta[0] - lx * 0.06, punta[1] - ly * 0.06); ctx.stroke();
-  // elsa
-  ctx.strokeStyle = '#c89a3a'; ctx.lineWidth = 0.035;
-  ctx.beginPath(); ctx.moveTo(mano[0] + lx * 0.05 + nx * 0.1, mano[1] + ly * 0.05 + ny * 0.1); ctx.lineTo(mano[0] + lx * 0.05 - nx * 0.1, mano[1] + ly * 0.05 - ny * 0.1); ctx.stroke();
-  ctx.strokeStyle = '#3a2010'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(mano[0], mano[1]); ctx.lineTo(pg[0], pg[1]); ctx.stroke();
-  cerchio(ctx, pg, 0.03, '#e0b04a');
+  ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(pu[0], pu[1]); ctx.lineTo(p2[0], p2[1]); ctx.lineTo(a2[0], a2[1]); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,24,30,.55)'; ctx.lineWidth = 0.006; ctx.stroke();
+  // la scanalatura (sguscio) nel mezzo della lama
+  const f1 = at(B + 0.03), f2 = at(LUNG * 0.6);
+  ctx.strokeStyle = 'rgba(40,46,56,.7)'; ctx.lineWidth = 0.011; ctx.beginPath(); ctx.moveTo(f1[0], f1[1]); ctx.lineTo(f2[0], f2[1]); ctx.stroke();
+  // il filo che brilla
+  const e1 = at(B + 0.02, W * 0.86), e2 = at(LUNG - 0.11, W * 0.62);
+  ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.5 * luceF})`; ctx.lineWidth = 0.007; ctx.beginPath(); ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.lineTo(pu[0], pu[1]); ctx.stroke();
+  // un lampo che scorre lungo la lama
+  const kr = B + (LUNG - B) * (0.2 + 0.6 * luceF), rp = at(kr, W * 0.3);
+  const gr = ctx.createRadialGradient(rp[0], rp[1], 0, rp[0], rp[1], 0.07); gr.addColorStop(0, `rgba(255,255,250,${0.55 * luceF})`); gr.addColorStop(1, 'rgba(255,255,250,0)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(rp[0], rp[1], 0.07, 0, Math.PI * 2); ctx.fill();
+  // l'elsa: bracci ricurvi verso la punta, con le estremità a goccia
+  const q1 = at(0.105, 0.13), q2 = at(0.105, -0.13), c1 = at(0.035, 0.07), c2 = at(0.035, -0.07), m0 = at(0.055);
+  ctx.strokeStyle = '#7a5418'; ctx.lineWidth = 0.044; ctx.beginPath(); ctx.moveTo(q1[0], q1[1]); ctx.quadraticCurveTo(c1[0], c1[1], m0[0], m0[1]); ctx.quadraticCurveTo(c2[0], c2[1], q2[0], q2[1]); ctx.stroke();
+  ctx.strokeStyle = '#e2b450'; ctx.lineWidth = 0.026; ctx.stroke();
+  cerchio(ctx, q1, 0.022, '#e8bc58'); cerchio(ctx, q2, 0.022, '#e8bc58');
+  cerchio(ctx, m0, 0.03, '#c8962e'); cerchio(ctx, [m0[0] - nx * 0.008 - lx * 0.006, m0[1] - ny * 0.008 - ly * 0.006], 0.012, '#fff0b0');
+  // l'impugnatura fasciata di cuoio
+  const i0 = at(0.03), i1 = at(-0.115);
+  ctx.strokeStyle = '#2e1a0c'; ctx.lineWidth = 0.046; ctx.beginPath(); ctx.moveTo(i0[0], i0[1]); ctx.lineTo(i1[0], i1[1]); ctx.stroke();
+  ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 0.008;
+  for (let k = 0; k < 5; k++) { const a = at(0.015 - k * 0.026, 0.022), b = at(0.0 - k * 0.026, -0.022); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  // il pomolo
+  const pg = at(-0.135);
+  cerchio(ctx, pg, 0.036, '#a87a24'); cerchio(ctx, pg, 0.027, '#e0b04a'); cerchio(ctx, [pg[0] - 0.01, pg[1] - 0.01], 0.01, '#fff4c8');
   if (luce > 0) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(luce, 0, 1) * 0.7;
-    ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.moveTo(mano[0] + lx * 0.1, mano[1] + ly * 0.1); ctx.lineTo(punta[0], punta[1]); ctx.stroke(); ctx.restore();
+    const b0 = at(0.1);
+    ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 0.09; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(pu[0], pu[1]); ctx.stroke();
+    ctx.strokeStyle = '#fff2d8'; ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(pu[0], pu[1]); ctx.stroke();
+    ctx.restore();
   }
 }
 function fodero(ctx, j, p) {
   const a = j.anca, t = p.tor * R;
   ctx.save(); ctx.translate(a[0] - 0.05, a[1] - 0.02); ctx.rotate(t + 2.3);
-  ctx.fillStyle = '#2a170e'; ctx.fillRect(-0.03, 0, 0.06, 0.62);
-  ctx.fillStyle = '#c89a3a'; ctx.fillRect(-0.035, 0.58, 0.07, 0.05); ctx.fillRect(-0.1, -0.02, 0.2, 0.03);
-  ctx.fillStyle = '#3a2010'; ctx.fillRect(-0.02, -0.14, 0.04, 0.13); cerchio(ctx, [0, -0.15], 0.03, '#e0b04a');
+  // il fodero di cuoio, con la luce su un lato
+  const g = ctx.createLinearGradient(-0.035, 0, 0.035, 0); g.addColorStop(0, '#4a2a14'); g.addColorStop(0.5, '#2a170e'); g.addColorStop(1, '#160c06');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-0.034, 0); ctx.lineTo(0.034, 0); ctx.lineTo(0.026, 0.6); ctx.lineTo(0, 0.64); ctx.lineTo(-0.026, 0.6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,220,170,.12)'; ctx.fillRect(-0.026, 0.04, 0.012, 0.5);
+  // puntale, fascia e bocca di metallo
+  ctx.fillStyle = '#c89a3a'; ctx.beginPath(); ctx.moveTo(-0.03, 0.54); ctx.lineTo(0.03, 0.54); ctx.lineTo(0.022, 0.61); ctx.lineTo(0, 0.65); ctx.lineTo(-0.022, 0.61); ctx.closePath(); ctx.fill();
+  ctx.fillRect(-0.038, 0.2, 0.076, 0.022); ctx.fillRect(-0.04, -0.005, 0.08, 0.035);
+  // l'elsa che sporge: bracci, impugnatura, pomolo
+  ctx.strokeStyle = '#e2b450'; ctx.lineWidth = 0.026; ctx.beginPath(); ctx.moveTo(-0.11, -0.05); ctx.quadraticCurveTo(0, -0.02, 0.11, -0.05); ctx.stroke();
+  ctx.strokeStyle = '#2e1a0c'; ctx.lineWidth = 0.044; ctx.beginPath(); ctx.moveTo(0, -0.035); ctx.lineTo(0, -0.15); ctx.stroke();
+  cerchio(ctx, [0, -0.165], 0.032, '#e0b04a'); cerchio(ctx, [-0.009, -0.174], 0.01, '#fff4c8');
   ctx.restore();
 }
 
@@ -542,4 +597,45 @@ Object.assign(POSE, {
   ariaSuCarica: P({ terra: 0, h: 0.9, tor: 12, tes: 4, cA: 34, gA: -30, cP: -10, gP: -40, bA: 46, aA: 36, bP: 80, aP: 110, sp: 30 }),
   ariaSu: P({ terra: 0, h: 0.9, tor: -12, tes: -26, cA: 30, gA: -30, cP: -10, gP: -40, bA: 176, aA: 182, bP: 40, aP: 80, sp: 188 }),
   stordito: P({ h: 0.74, tor: -26, tes: 20, cA: 10, gA: 16, cP: -18, gP: -6, bA: 30, aA: 20, bP: -30, aP: -10, sp: 140 })
+});
+
+/* ---------- pose alla Prince of Persia ----------
+   frenata e arresto in corsa, la girata sul posto, le fasi dei salti
+   (stacco, volo, apice, caduta lunga a braccia larghe, atterraggio
+   pesante), i gomiti sul bordo quando ci si tira su, la spada che si
+   sfila dal fodero e la guardia da schermidore. */
+Object.assign(POSE, {
+  // corsa invertita: il busto indietro, il piede avanti che fa da freno, le braccia a bilanciare
+  frenata: P({ h: 0.7, tor: -20, tes: -4, cA: 58, gA: 46, cP: 6, gP: -48, bA: 78, aA: 112, bP: -58, aP: -24 }),
+  // si lascia la corsa: due passi brevi e il peso indietro
+  arresto: P({ h: 0.8, tor: -9, tes: -2, cA: 30, gA: 18, cP: -4, gP: -22, bA: 34, aA: 60, bP: 18, aP: 44 }),
+  // a metà della girata: gambe unite, braccia strette (la figura si stringe e si gira)
+  girata: P({ h: 0.84, tor: 2, tes: 0, cA: 6, gA: 2, cP: -2, gP: -6, bA: 10, aA: 32, bP: -6, aP: 18 }),
+  // atterraggio da un salto alto: ginocchio a terra e una mano che ferma il colpo
+  atterraPesante: P({ h: 0.46, tor: 44, tes: -24, cA: 96, gA: -12, cP: 34, gP: -74, bA: 52, aA: 14, bP: -36, aP: -4 }),
+  // salto in alto: all'apice le ginocchia si raccolgono
+  saltoApice: P({ terra: 0, h: 0.94, tor: 8, tes: -10, cA: 74, gA: -28, cP: 40, gP: -52, bA: 150, aA: 172, bP: 128, aP: 158 }),
+  // salto avanti da fermi: una gamba avanti, le braccia che tirano
+  saltoAvanti: P({ terra: 0, h: 0.9, tor: 14, tes: -8, cA: 66, gA: 4, cP: -34, gP: -74, bA: 132, aA: 156, bP: 96, aP: 128 }),
+  // salto in corsa: lo stacco (gamba dietro tesa, ginocchio avanti alto, braccio opposto avanti)
+  stacco: P({ terra: 0, h: 0.86, tor: 18, tes: -10, cA: 84, gA: 14, cP: -48, gP: -66, bA: -42, aA: -10, bP: 104, aP: 128 }),
+  // in volo: la spaccata
+  saltoLungo: P({ terra: 0, h: 0.86, tor: 12, tes: -8, cA: 78, gA: 22, cP: -52, gP: -92, bA: 128, aA: 150, bP: -62, aP: -30 }),
+  // in discesa: le gambe vengono avanti per prendere terra
+  lungoScende: P({ terra: 0, h: 0.86, tor: 4, tes: -2, cA: 62, gA: 18, cP: 30, gP: -18, bA: 70, aA: 98, bP: 34, aP: 64 }),
+  // caduta lunga: le braccia mulinano (due chiavi), le gambe scalciano
+  cadutaLunga: [
+    P({ terra: 0, h: 0.9, tor: -8, tes: 12, cA: 28, gA: -16, cP: -14, gP: -52, bA: 156, aA: 206, bP: 64, aP: 24 }),
+    P({ terra: 0, h: 0.9, tor: -4, tes: 8, cA: -6, gA: -42, cP: 22, gP: -12, bA: 62, aA: 20, bP: 158, aP: 208 })
+  ],
+  // ci si tira su: il petto sul bordo, gli avambracci a terra
+  gomiti: P({ terra: 0, h: 0.86, tor: 38, tes: -16, cA: 50, gA: -24, cP: 12, gP: -42, bA: 58, aA: 108, bP: 48, aP: 100 }),
+  // la spada: la mano va all'elsa sul fianco, poi la lama esce in un arco sopra la testa
+  manoFodero: P({ tor: 8, tes: 14, cA: 10, gA: 4, cP: -10, gP: -8, bA: -30, aA: 22, bP: 14, aP: 30 }),
+  estrae: P({ h: 0.84, tor: -6, tes: -12, cA: 16, gA: 4, cP: -16, gP: -12, bA: 150, aA: 176, bP: -24, aP: 4, sp: 158 }),
+  // guardia da schermidore: di fianco, lama avanti all'altezza del petto, braccio dietro alzato
+  guardia: P({ h: 0.78, tor: 4, tes: -4, cA: 32, gA: 10, cP: -30, gP: -20, bA: 64, aA: 88, bP: -112, aP: -158, sp: 74 }),
+  // parata: la lama di traverso davanti al viso
+  parata: P({ h: 0.78, tor: -2, tes: -8, cA: 24, gA: 6, cP: -28, gP: -18, bA: 104, aA: 150, bP: -100, aP: -150, sp: 150 }),
+  parataColpo: P({ h: 0.76, tor: -14, tes: -14, cA: 16, gA: 2, cP: -32, gP: -22, bA: 110, aA: 156, bP: -96, aP: -140, sp: 160 })
 });
