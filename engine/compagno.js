@@ -26,12 +26,13 @@ export class Compagno {
     this.stato = 'fermo'; this.fase = 0; this.t = 0; this.anim = null;
     this.posa = null; this.spada = false; this.posaRisorgi = null;
     this.alfa = 0; this.fermo = 0;
+    this.aspetta = null;          // { s }: il punto della scia dove Dante gli ha detto di aspettare
     this.riparti();
   }
   /* la guida ricompare accanto a Dante (inizio zona, dopo una caduta) */
   riparti() {
     const P = this.M.P;
-    this.scia.length = 0; this.S = 0; this.s = 0;
+    this.scia.length = 0; this.S = 0; this.s = 0; this.aspetta = null;
     const L = this.M.liv;
     // un posto a terra dietro di lui, se c'è
     let x = P.x;
@@ -60,7 +61,8 @@ export class Compagno {
     // dove deve stare: DIST dietro Dante lungo la scia, ma mai sospeso se Dante è fermo
     let meta = Math.max(0, this.S - DIST);
     const dantefermo = A_TERRA.has(P.stato) && Math.abs(P.vx) < 0.2;
-    if (dantefermo) {
+    if (this.aspetta) meta = this.aspetta.s;          // «aspetta qui»: va fin lì e resta (sulle pedane)
+    else if (dantefermo) {
       const sc = this.scia, i0 = this.indice(meta);
       if (!A_TERRA.has(sc[i0].stato)) {
         // non si aspetta sospesi: indietro fino a terra (se è vicina), altrimenti avanti fino a terra
@@ -93,6 +95,19 @@ export class Compagno {
     if (muove) this.fase += Math.abs(this.s - prima) * (st === 'parete' ? 0.7 : 0.36);
     // la scia vecchia non serve più
     if (i > 40) { this.scia.splice(0, i - 2); }
+  }
+  /* il comando di Dante (tasto G): «aspetta qui» nel punto dove sta lui, oppure «seguimi» */
+  comanda() {
+    const P = this.M.P;
+    if (this.aspetta) {
+      this.aspetta = null;
+      // se è rimasto lontano (o di là da una grata chiusa) svanisce e ricompare accanto a Dante
+      if (this.S - this.s > 7 || this.M.liv.urtaRett(Math.min(this.x, P.x), Math.min(this.y, P.y) - 1.2, Math.max(this.x, P.x), Math.max(this.y, P.y) - 0.4)) this.riparti();
+      return 'segue';
+    }
+    if (!P.aTerra) return 'aria';
+    this.aggiungi(P); this.aspetta = { s: this.S };
+    return 'aspetta';
   }
   indice(s) {
     const sc = this.scia; let lo = 0, hi = sc.length - 1;

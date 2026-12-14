@@ -5,6 +5,10 @@
    buio con le luci (torce, bracieri, Dante) e bagliori.
    ============================================================ */
 import { clamp, lerp, hash, rng } from './util.js';
+import { disegnaPersonaggio, disegnaRichiamo } from './personaggi.js';
+import { chiParla } from './dialogo.js';
+import { disegnaGrata, disegnaPedana } from './pedane.js';
+import { disegnaSpeciali } from './speciali.js';
 import { disegnaDante, disegnaDanteSchiena, disegnaDemone, disegnaInsetto, POSE, VIRGILIO, posArma, lungArma, ancoraNastro, Nastro, stella, scia } from './figura.js';
 
 const VISTA_H = 11.5;     // blocchi visibili in verticale
@@ -74,12 +78,23 @@ export class Render {
     this.disegnaPezzi(x0, y0, vw, vh);
     this.disegnaLiquidi(x0, y0, vw, vh, t);
     this.disegnaGruppi(M, t);
+    for (const p of M.pedane || []) if (p.x > this.vista.x0 - 2 && p.x < this.vista.x1 + 2) disegnaPedana(ctx, p, t);
     this.disegnaLapidi(M, t);
     this.disegnaTrappole(M, t);
     this.disegnaOggetti(M, t);
     // figure (durante il fermo-immagine le pose restano immobili)
     this.dtPosa = M.fermo > 0 ? 0 : (this.ultimoDt || 0.016) * (M.lento > 0 ? 0.3 : 1); this.M = M;
+    // le anime da ascoltare (dietro ai nemici e a Dante)
+    const parla = chiParla();
+    for (const n of M.personaggi || []) {
+      if (n.x < this.vista.x0 - 4 || n.x > this.vista.x1 + 4) continue;
+      n.parla = parla === n.d.chi;
+      const tv = performance.now() / 1000;            // si muovono anche quando il mondo è fermo per il dialogo
+      disegnaPersonaggio(ctx, n, tv);
+      if (!n.parlato && Math.abs(n.x - M.P.x) < 14) disegnaRichiamo(ctx, n, tv);
+    }
     for (const n of M.nemici) this.disegnaNemico(n, t);
+    disegnaSpeciali(ctx, M, t, this.vista);
     if (M.guida && !opz.nascondiDante) this.disegnaGuida(M.guida, t);
     this.disegnaGiocatore(M.P, t, opz);
     for (const n of M.nemici) if (n.disegnaMura) n.disegnaMura(ctx, t);
@@ -258,6 +273,8 @@ export class Render {
         for (let i = 0; i <= w * 3; i++) { const xx = x + 0.17 + i / 3; if (xx > x + w) break; ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx, y + h - 0.05); ctx.stroke(); ctx.fillStyle = '#3a3a44'; ctx.beginPath(); ctx.moveTo(xx - 0.07, y + h - 0.15); ctx.lineTo(xx, y + h + 0.05); ctx.lineTo(xx + 0.07, y + h - 0.15); ctx.fill(); }
         for (let yy = y + 0.5; yy < y + h; yy += 1) { ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke(); }
         ctx.restore();
+      } else if (g.tipo === 'grata') {
+        disegnaGrata(ctx, g, t);
       } else if (g.tipo === 'masso') {
         if (g.aperto) continue;
         const cx = x + w / 2, cy = y + h / 2, r = Math.max(w, h) / 2 + 0.1;
@@ -374,6 +391,7 @@ export class Render {
     for (const o of M.oggetti) {
       if (o.x < this.vista.x0 - 2 || o.x > this.vista.x1 + 2) continue;
       const b = Math.sin(t * 2.5 + o.x) * 0.06;
+      if (o.tipo === 'chiave') continue;                // le chiavi le disegna speciali.js
       if (o.tipo === 'pozione') pozione(ctx, o.x, o.y - 0.02 + b * 0.5, t);
       else manufatto(ctx, o.x, o.y - 0.45 + b, o.def.icona || 'reliquia', t);
     }
@@ -524,6 +542,7 @@ export class Render {
     if (M.guida) buco(M.guida.x, M.guida.y - 1, 2.4, 0.4 * M.guida.alfa);
     for (const L of M.luci) buco(L.x, L.y, L.r, clamp(L.f(t), 0, 1));
     for (const o of M.oggetti) buco(o.x, o.y - 0.5, o.tipo === 'pozione' ? 1.8 : 2.4, 0.6);
+    for (const n of M.personaggi || []) buco(n.x, n.y - 1.3, 3.2, 0.7);
     for (const tr of M.trappole) if (tr.tipo === 'fiamma' && tr.on === 1) buco(tr.x, tr.cy - 0.5, 4, 0.9);
     if (this.zona.liquido === 'lava') for (const lv of this.puntiLava(x0, y0)) buco(lv[0], lv[1], 3, 0.6);
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);

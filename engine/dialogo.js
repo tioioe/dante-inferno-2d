@@ -9,9 +9,17 @@
                              i versi della Commedia nella stessa box
    - avanti()                completa la riga o passa alla successiva
    Battuta: { chi, testo, verso:bool (corsivo tra «»), sotto, durata }
+   Battuta con risposte a scelta (solo nei dialoghi bloccanti):
+     { chi, testo, ancora, scelte: [{ t, ok, poi: [battute], danno }] }
+     Dante dice la risposta scelta, poi seguono le battute `poi`.
+     Una risposta sbagliata (ok:false) conta uno sbaglio e la domanda
+     torna (col testo `ancora`, se c'è) senza quella risposta: si
+     arriva sempre in fondo, ma le parole giuste valgono di più.
+     esito() → { sbagli, danno } della conversazione appena finita.
    ============================================================ */
 import { POSE, disegnaDante, disegnaDemone, VIRGILIO } from './figura.js';
 import { blip } from './audio.js';
+import { PERSONAGGI, ritrattoPersonaggio } from './personaggi.js';
 
 const VEL = 52;                      // lettere al secondo
 const PAUSE = { ',': 0.09, ';': 0.16, ':': 0.14, '.': 0.24, '!': 0.24, '?': 0.24, '—': 0.12, '…': 0.3 };
@@ -21,6 +29,7 @@ const TIMBRI = { Virgilio: 150, Dante: 220, Lapide: 95, Iscrizione: 95, Sigillo:
 const D = {
   el: null, rit: null, nome: null, testo: null, sotto: null, freccia: null, barra: null,
   coda: [], riga: null, i: 0, acc: 0, fine: 0, blocca: false, res: null, attesa: 0, tz: null,
+  scelte: null, sel: 0, sbagli: 0, danno: 0, esito: { sbagli: 0, danno: 0 },
   stili: {},                         // ritratti dei demoni: nome → stile (dai tipi delle zone)
   tasti: s => s                      // per scrivere i tasti nel testo (lo imposta main.js)
 };
@@ -29,11 +38,19 @@ export function initDialogo({ tasti, stili } = {}) {
   if (tasti) D.tasti = tasti;
   if (stili) D.stili = stili;
   const el = D.el = document.createElement('div'); el.id = 'dialogo'; el.className = 'via';
-  el.innerHTML = `<div class="dritr"><canvas width="168" height="168"></canvas></div><div class="dcorpo"><div class="dnome"></div><div class="dtesto"></div><div class="dsotto"></div></div><i class="dfreccia">▼</i><b class="dbarra"></b>`;
+  el.innerHTML = `<div class="dritr"><canvas width="168" height="168"></canvas></div><div class="dcorpo"><div class="dnome"></div><div class="dtesto"></div><ol class="dscelte"></ol><div class="dsotto"></div></div><i class="dfreccia">▼</i><b class="dbarra"></b>`;
   document.body.appendChild(el);
   D.rit = el.querySelector('canvas'); D.nome = el.querySelector('.dnome'); D.testo = el.querySelector('.dtesto');
   D.sotto = el.querySelector('.dsotto'); D.freccia = el.querySelector('.dfreccia'); D.barra = el.querySelector('.dbarra');
-  el.addEventListener('pointerdown', e => { e.stopPropagation(); avanti(); });
+  D.lista = el.querySelector('.dscelte');
+  el.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    const li = e.target.closest && e.target.closest('.dscelte li');
+    if (li && D.scelte) { scegli(+li.dataset.k); return; }
+    if (!D.scelte) avanti();
+  });
+  // le risposte anche coi numeri 1-4
+  addEventListener('keydown', e => { const m = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (m && D.scelte) { e.preventDefault(); scegli(+m[1] - 1, true); } });
 }
 
 /* ---------- ritratti ---------- */
@@ -42,8 +59,9 @@ function ritratto(chi) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
   const g = c.createRadialGradient(W / 2, W * 0.42, 0, W / 2, W / 2, W * 0.6);
   const demone = D.stili[chi];
-  g.addColorStop(0, demone ? '#5a1408' : chi === 'Virgilio' ? '#2c3442' : chi === 'Dante' ? '#4a1410' : '#3a2a1c'); g.addColorStop(1, '#0a0404');
+  g.addColorStop(0, PERSONAGGI[chi] && PERSONAGGI[chi].alone ? `rgba(${PERSONAGGI[chi].alone},.45)` : demone ? '#5a1408' : chi === 'Virgilio' ? '#2c3442' : chi === 'Dante' ? '#4a1410' : '#3a2a1c'); g.addColorStop(1, '#0a0404');
   c.fillStyle = g; c.fillRect(0, 0, W, W);
+  if (PERSONAGGI[chi]) { ritrattoPersonaggio(c, chi, W, performance.now() / 1000); return; }
   if (TIMBRI[chi] && chi !== 'Virgilio' && chi !== 'Dante') {
     // una lapide incisa
     c.fillStyle = '#6a5a50'; c.beginPath(); c.moveTo(W * 0.28, W * 0.92); c.lineTo(W * 0.28, W * 0.36); c.quadraticCurveTo(W * 0.5, W * 0.1, W * 0.72, W * 0.36); c.lineTo(W * 0.72, W * 0.92); c.fill();
@@ -62,6 +80,7 @@ function ritratto(chi) {
 /* ---------- mostrare una battuta ---------- */
 function mostra(r) {
   D.riga = r; D.i = 0; D.acc = 0; D.attesa = 0; D.blip = 0;
+  D.scelte = null; D.lista.innerHTML = ''; D.el.classList.remove('sceglie');
   D.el.classList.remove('via'); D.el.classList.toggle('verso', !!r.verso); D.el.classList.toggle('blocca', D.blocca);
   D.el.dataset.chi = r.chi || '';
   D.nome.textContent = (r.chi || '').toUpperCase(); D.nome.classList.toggle('via', !r.chi);
@@ -80,8 +99,43 @@ function prossima() {
 }
 function chiudi(fatto) {
   D.el.classList.add('via'); D.riga = null; D.coda.length = 0; D.blocca = false; D.ultimoChi = null;
+  D.scelte = null; D.lista.innerHTML = ''; D.el.classList.remove('sceglie');
+  D.esito = { sbagli: D.sbagli, danno: D.danno };
   const res = D.res; D.res = null; if (res) res(fatto);
 }
+
+/* ---------- le risposte a scelta ---------- */
+function mostraScelte() {
+  const r = D.riga; if (!r || !r.scelte || D.scelte) return;
+  D.scelte = r.scelte; D.sel = r.scelte.findIndex(o => !o.usata);
+  D.lista.innerHTML = r.scelte.map((o, k) => `<li data-k="${k}" class="${o.usata ? 'usata' : ''}"><b>${k + 1}</b><span>${D.tasti(o.t)}</span></li>`).join('');
+  D.el.classList.add('sceglie'); D.freccia.classList.remove('on');
+  evidenzia();
+}
+function evidenzia() { D.lista.querySelectorAll('li').forEach((li, k) => li.classList.toggle('sel', k === D.sel)); }
+/* frecce su/giù fra le risposte (salta quelle già scartate) */
+export function muoviScelta(d) {
+  if (!D.scelte) return false;
+  const n = D.scelte.length; let k = D.sel;
+  for (let i = 0; i < n; i++) { k = (k + d + n) % n; if (!D.scelte[k].usata) break; }
+  if (k !== D.sel) { D.sel = k; evidenzia(); blip(260); }
+  return true;
+}
+export function inScelta() { return !!D.scelte; }
+function scegli(k, daTasto) {
+  const o = D.scelte && D.scelte[k]; if (!o || o.usata) return;
+  if (daTasto && k !== D.sel) { D.sel = k; evidenzia(); }
+  const r = D.riga, dopo = [{ chi: 'Dante', testo: o.t }, ...(o.poi || [])];
+  if (!o.ok) {
+    o.usata = true; D.sbagli++; D.danno += o.danno || 0;
+    if (o.danno && D.ferisci) D.ferisci(o.danno);
+    dopo.push({ ...r, testo: r.ancora || r.testo });          // la domanda torna, senza la risposta sbagliata
+  }
+  D.scelte = null; D.lista.innerHTML = ''; D.el.classList.remove('sceglie');
+  D.coda.unshift(...dopo);
+  blip(330); prossima();
+}
+export function esito() { return D.esito; }
 
 /* una battuta che non ferma il gioco (sostituisce quella in corso, se non è bloccante) */
 export function dici(chi, testo, opz = {}) {
@@ -89,9 +143,13 @@ export function dici(chi, testo, opz = {}) {
   return parla([{ chi, testo, ...opz }], {});
 }
 /* più battute; con { blocca:true } si va avanti solo a tasto */
-export function parla(righe, { blocca = false } = {}) {
+export function parla(righe, { blocca = false, ferisci = null } = {}) {
+  // una battuta di passaggio non interrompe mai una conversazione che ferma il gioco
+  if (D.blocca && D.res && !blocca) return Promise.resolve(false);
   if (D.res) { const r = D.res; D.res = null; r(false); }
-  D.coda = righe.slice(); D.blocca = blocca; D.tz = null;
+  // ogni conversazione riparte con le sue risposte tutte disponibili
+  for (const r of righe) for (const o of r.scelte || []) o.usata = false;
+  D.coda = righe.slice(); D.blocca = blocca; D.tz = null; D.sbagli = 0; D.danno = 0; D.ferisci = ferisci;
   const p = new Promise(res => { D.res = res; });
   prossima();
   return p;
@@ -99,10 +157,13 @@ export function parla(righe, { blocca = false } = {}) {
 /* il tasto: completa la riga che si sta scrivendo, oppure passa alla prossima */
 export function avanti() {
   const r = D.riga; if (!r || D.tz) return;
-  if (D.i < r.pieno.length) { D.i = r.pieno.length; D.testo.innerHTML = r.html; return; }
+  if (D.i < r.pieno.length) { D.i = r.pieno.length; D.testo.innerHTML = r.html; if (r.scelte) mostraScelte(); return; }
+  if (D.scelte) { scegli(D.sel); return; }
+  if (r.scelte) { mostraScelte(); return; }
   prossima();
 }
 export function inCorso() { return !!D.riga; }
+export function chiParla() { return D.riga && !D.tz && D.i > 0 ? D.riga.chi : null; }
 export function bloccante() { return !!(D.riga && D.blocca); }
 export function zitto() { if (D.riga) chiudi(false); }
 
@@ -144,9 +205,10 @@ export function aggiornaDialogo(dt) {
       suono(r.chi, ch);
     }
     D.testo.textContent = r.pieno.slice(0, D.i);
-    if (D.i >= r.pieno.length) { D.testo.innerHTML = r.html; D.fine = 0; }
+    if (D.i >= r.pieno.length) { D.testo.innerHTML = r.html; D.fine = 0; if (r.scelte) mostraScelte(); }
     return;
   }
+  if (D.scelte) return;                                      // si aspetta la risposta
   // riga completa: nelle battute bloccanti si aspetta il tasto, nelle altre si legge e si passa oltre
   if (D.blocca) { D.freccia.classList.add('on'); return; }
   const durata = r.durata || Math.max(2.4, r.pieno.length * 0.045 + 1.2);
@@ -156,6 +218,6 @@ export function aggiornaDialogo(dt) {
 function suono(chi, ch) {
   if (!/[a-zà-ù]/i.test(ch)) return;
   D.blip = (D.blip || 0) + 1; if (D.blip % 3) return;      // una sillaba ogni tre lettere
-  const f = TIMBRI[chi] || (D.stili[chi] ? 85 : 180);
+  const f = TIMBRI[chi] || (PERSONAGGI[chi] && PERSONAGGI[chi].timbro) || (D.stili[chi] ? 85 : 180);
   blip(f * (0.92 + Math.random() * 0.16));
 }

@@ -8,7 +8,9 @@
    - parete scalabile '|': la cella più alta sta UNA riga sopra il pavimento d'arrivo
    Per vedere una mappa in testo: node tools/mappa.mjs antinferno
    ============================================================ */
-import { disegnaMappa } from '../../engine/livello.js';
+import { disegnaMappa, ritoccaMappa } from '../../engine/livello.js';
+import { K } from './pennelli.js';
+import { VIE } from './vie.js';
 
 /* ---------------- ANTINFERNO ---------------- */
 export const ANTINFERNO = {
@@ -118,28 +120,7 @@ export const LIMBO = {
    Pezzi riutilizzabili per i cerchi II–IX.
    r = riga su cui poggiano i piedi (il pavimento è la riga r+1).
    ============================================================ */
-const K = {
-  /* stanza vuota da x0 a x1, alta `alto` righe sopra il pavimento */
-  stanza(p, x0, x1, r, alto = 6) { p.clear(x0, r - alto + 1, x1, r); },
-  /* porta (D), cancello (G) o macigno (O) largo 2 che chiude tutta l'altezza */
-  varco(p, x, r, alto, tipo = 'D') {
-    p.fill(x, r - alto - 1, x + 1, r - 3, tipo === 'O' ? '#' : 'B');
-    p.fill(x, r - 2, x + 1, r, tipo);
-  },
-  /* buca: vuota sotto il pavimento per `prof` righe, in fondo spuntoni o liquido */
-  buca(p, x0, x1, r, prof = 7, fondo = '^') {
-    p.clear(x0, r + 1, x1, r + prof);
-    if (fondo === '~') p.fill(x0, r + prof - 1, x1, r + prof, '~'); else p.fill(x0, r + prof, x1, r + prof, fondo);
-  },
-  /* ponte (P) su una buca: compare con la risposta giusta */
-  ponte(p, x0, x1, r, prof = 7, fondo = '^') { K.buca(p, x0, x1, r, prof, fondo); p.fill(x0, r + 1, x1, r + 1, 'P'); },
-  /* radici '|' da una riga in alto (dove si sta in piedi sopra) a una in basso */
-  radici(p, x, rSu, rGiu) { for (let y = rSu; y <= rGiu; y++) p.put(x, y, '|'); },
-  /* pavimento di un materiale (fango, ghiaccio, lastre) */
-  suolo(p, x0, x1, r, c) { p.fill(x0, r + 1, x1, r + 1, c); },
-  /* più cose sulla stessa riga: K.metti(p, r, { 12: 't', 15: '?' }) */
-  metti(p, r, m) { for (const [x, c] of Object.entries(m)) p.put(+x, r, c); }
-};
+/* i pennelli K (stanza, varco, buca, ponte, radici, suolo, metti) sono in pennelli.js */
 
 /* ---------------- CERCHIO II — LUSSURIOSI (Canto V) ----------------
    Minosse giudica all'ingresso; poi la bufera che non resta mai:
@@ -501,3 +482,6 @@ export const COCITO = {
 
 /* tutte le mappe per nome (per tools/verifica.mjs) */
 export const MAPPE = { antinferno: ANTINFERNO, limbo: LIMBO, lussuria: LUSSURIA, gola: GOLA, avarizia: AVARIZIA, stige: STIGE, eresia: ERESIA, violenza: VIOLENZA, malebolge: MALEBOLGE, cocito: COCITO };
+
+/* le vie in più (pedane, grate, sigilli da tenere in due, scorciatoie): storie/inferno/vie.js */
+for (const [id, m] of Object.entries(MAPPE)) if (VIE[id]) m.righe = ritoccaMappa(m.righe, VIE[id]);

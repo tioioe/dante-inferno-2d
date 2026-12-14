@@ -82,14 +82,18 @@
       <p><b class="k">↑</b>+<b class="k" data-k="azione">BARRA</b> colpo in alto · in aria <b class="k">↓</b>+<b class="k" data-k="azione">BARRA</b> colpo in giù: rimbalzi su nemici e spuntoni</p>
       <p><b class="k" data-k="spada">INVIO</b> impugnare / riporre la spada · <b class="k">↑</b> con la spada in pugno: parare</p>
       <p>Para <b>all’ultimo istante</b>: parata perfetta, il tempo rallenta, il nemico resta stordito e il colpo che segue vale triplo.</p>
+      <p><b class="k" data-k="pozione">Q</b> bere una pozione &nbsp; <b class="k" data-k="guida">G</b> Virgilio: «aspetta qui» / «seguimi»</p>
       <p><b class="k" data-k="mappa">M</b> mappa dell’imbuto &nbsp; <b class="k" data-k="canti">L</b> leggere i canti &nbsp; <b class="k">ESC</b> pausa</p>
     </div>
     <div><h3>Come si gioca</h3>
       <p>Attraversa ogni cerchio nel minor tempo possibile: hai al massimo <b>99 minuti</b> per tutto l’Inferno.</p>
       <p>Punti: <b>nemici abbattuti</b> e <b>manufatti</b> trovati (anche nei vicoli ciechi). Ogni colpo ricevuto e ogni caduta tolgono punti.</p>
-      <p>Le <b>lapidi</b> aprono porte, ponti e passaggi: rispondi alla domanda sul Canto. Se sbagli la lapide si richiude per qualche secondo; Virgilio può darti un consiglio.</p>
+      <p>Le <b>lapidi</b> aprono porte, ponti e passaggi: ognuna nasconde un <b>enigma</b> da far scattare (bracieri, canali di fuoco, ruote dei simboli, campane, mosaici, la bilancia di Pluto). Sbagliare non costa nulla; con <b>V</b> Virgilio ti aiuta.</p>
+      <p>Certe lapidi le custodisce un’<b>anima</b> (Caronte, Francesca, Farinata…): per passare parlale e <b>scegli le risposte giuste</b> (<b>1</b>–<b>4</b>, oppure ↑ ↓ e BARRA). Una risposta sbagliata toglie punti, e chi si offende colpisce. Altre lapidi sono <b>serrature</b> (la chiave la porta il demone con la chiave sulla testa), <b>due mani</b> da premere insieme a Virgilio (lascialo sul pulsante con <b>G</b>) o <b>sigilli di sangue</b> (abbatti i demoni con la runa rossa). Alcuni guardiani parlano prima del duello: la risposta giusta li fa vacillare.</p>
       <p>I <b>guardiani</b> dei cerchi chiudono l’arena col fuoco: para (↑) i loro colpi, taglia o respingi globi e onde, colpisci quando barcollano.</p>
-      <p>Da un bordo alto <b>appenditi</b> (↓) e lasciati cadere: si cade di meno. L’<b>acqua</b> ridà energia.</p>
+      <p>Le <b>pedane</b> alzano le grate di ferro: una sola pedana tiene la grata alzata per poco (corri!), due pedane sono un <b>sigillo</b> da premere insieme. Lascia Virgilio su una pedana con <b>G</b> e passa tu.</p>
+      <p>Ogni cerchio ha <b>più vie</b>: gallerie e sentieri alti girano intorno a qualche porta, con pozioni e trappole. Sui pozzi di radici si cammina; per scendere tieni <b>↓</b>.</p>
+      <p>Da un bordo alto <b>appenditi</b> (↓) e lasciati cadere: si cade di meno. Le <b>pozioni</b> (fino a tre) ridanno energia: bevile con <b>Q</b>.</p>
     </div>
   </div>
   <button class="chiudi">Chiudi</button>
@@ -129,9 +133,11 @@
 <div id="quiz" class="via">
   <div class="qtesta"><span id="qlap">LAPIDE I</span><span id="qverso"></span></div>
   <div id="qdom"></div>
-  <div id="qrisp"></div>
+  <div id="qincisione"></div>
+  <canvas id="qtela"></canvas>
+  <div id="qspiega"></div>
   <div id="qaiuto"></div>
-  <div id="qpiede"><button id="qchiedi"><b>V</b>Chiedi a Virgilio</button><span id="qnota">Rispondi quando vuoi. Se sbagli la lapide si richiude per qualche secondo.</span></div>
+  <div id="qpiede"><button id="qchiedi"><b>V</b>Chiedi a Virgilio</button><button id="qlascia"><b>ESC</b>Allontanati</button><span id="qnota">Sbagliare non costa nulla: prova tutte le volte che vuoi.</span></div>
 </div>
 
 <div id="lettore" class="pannello largo via">
@@ -143,7 +149,7 @@
 <div id="mappa" class="via">
   <div id="mtesta"><b id="mtit">L’IMBUTO INFERNALE</b><small id="msub"></small></div>
   <div id="m3d"></div>
-  <div id="m2dbox"><canvas id="m2d"></canvas><div id="mleg"><span class="d">Dante</span><span class="l">Lapide</span><span class="r">Risolta</span><span class="u">Uscita</span><span class="b">Braciere</span></div></div>
+  <div id="m2dbox"><canvas id="m2d"></canvas><div id="mleg"><span class="d">Dante</span><span class="l">Lapide</span><span class="r">Risolta</span><span class="u">Uscita</span><span class="b">Braciere</span><span class="p">Pedana</span><span class="g">Grata</span><span class="v">Virgilio</span></div></div>
   <button class="chiudi">Chiudi (M)</button>
 </div>
 

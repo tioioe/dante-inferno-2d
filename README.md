@@ -21,16 +21,21 @@ Non servono pacchetti npm: tutto gira nel browser (HTML + moduli ES, Canvas 2D, 
 | BARRA | azione, salto, colpo (combo, ↑/↓ + BARRA per i colpi in alto e in basso) |
 | INVIO | sguaina / rinfodera la spada |
 | Q | bevi una pozione magica |
+| G | Virgilio: «aspetta qui» (anche su una pedana) / «seguimi» |
+| V | negli enigmi delle lapidi: chiedi aiuto a Virgilio |
+| 1–4 / ↑ ↓ + BARRA | nei dialoghi: scegli la risposta |
 | M / L / ESC | mappa, canti, pausa |
 
 Una parata fatta nell'attimo giusto è una **parata perfetta**: il nemico resta stordito e il contrattacco fa più danno.
+
+Le lapidi nascondono **enigmi** da far scattare (bracieri, canali di fuoco, ruote dei simboli, campane, mosaici, la bilancia di Pluto): sbagliare non costa nulla. Ogni cerchio ha **più vie**: gallerie e sentieri alti che girano intorno a una porta, chiusi da **grate** che si alzano con le **pedane**. Una pedana sola tiene la grata alzata per poco (si corre), due pedane sono un **sigillo** da premere insieme: Dante su una, Virgilio sull'altra. Certe lapidi le custodisce un'**anima** (Caronte, Francesca, Farinata, Ulisse…): si passa solo parlandole e **scegliendo le risposte giuste**, quelle del poema; chi sbaglia perde punti e chi offende viene colpito. Altre lapidi sono **serrature** (la chiave la porta un demone), **due mani** da premere insieme a Virgilio o **sigilli di sangue** (si spezzano abbattendo i demoni segnati). Diversi guardiani parlano prima del duello: con la risposta giusta cominciano storditi e più deboli.
 Su telefono e tablet ci sono i comandi a tocco.
 
 ## Struttura
 
-- `engine/` — motore: mondo e fisica (`mondo.js`, `giocatore.js`), nemici e guardiani (`nemici.js`, `boss.js`), Virgilio (`compagno.js`), disegno (`render.js`, `figura.js`), box dei dialoghi (`dialogo.js`), HUD, audio
-- `storie/inferno/` — contenuti: zone, mappe dei livelli, domande, sfondi, scene 3D
-- `tools/` — strumenti: `node tools/verifica.mjs` controlla che ogni livello si possa finire, `node tools/mappa.mjs <zona>` stampa una mappa
+- `engine/` — motore: mondo e fisica (`mondo.js`, `giocatore.js`), nemici e guardiani (`nemici.js`, `boss.js`), Virgilio (`compagno.js`), pedane e grate (`pedane.js`), enigmi delle lapidi (`enigmi.js`), personaggi (`personaggi.js`), disegno (`render.js`, `figura.js`), box dei dialoghi con risposte a scelta (`dialogo.js`), lapidi speciali (`speciali.js`), HUD, audio
+- `storie/inferno/` — contenuti: zone, mappe dei livelli (`livelli.js`) e vie in più (`vie.js`), incontri, domande e minacce dei guardiani (`incontri.js`), lapidi speciali (`speciali.js`), versi delle lapidi, sfondi, scene 3D
+- `tools/` — strumenti: `node tools/verifica.mjs` controlla che ogni livello si possa finire (e quali porte hanno una via alternativa), `node tools/mappa.mjs <zona>` stampa una mappa
 - `STATO.md` — appunti sullo stato del lavoro
 
 ## Stato

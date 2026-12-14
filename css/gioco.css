@@ -185,7 +185,7 @@ input[type=range]{width:180px;accent-color:#c88a40}
 #m2d{width:100%;flex:1;min-height:0;border:1px solid #3a2414;background:#0a0504}
 #mleg{display:flex;gap:16px;justify-content:center;font:600 11px var(--f-label);letter-spacing:.1em;color:#c8aa84;margin-top:6px}
 #mleg span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:50%}
-#mleg .d:before{background:#ff4030}#mleg .l:before{background:#ffb050}#mleg .r:before{background:#80d070}#mleg .u:before{background:#fff0c0}#mleg .b:before{background:#ff8a30;border-radius:2px}
+#mleg .d:before{background:#ff4030}#mleg .l:before{background:#ffb050}#mleg .r:before{background:#80d070}#mleg .u:before{background:#fff0c0}#mleg .b:before{background:#ff8a30;border-radius:2px}#mleg .p:before{background:#a8c8ff;border-radius:1px;height:4px;vertical-align:2px}#mleg .g:before{background:#6a6a78;border-radius:1px}#mleg .v:before{background:#c8d8ff}
 #mappa .chiudi{grid-column:1/3;justify-self:center;font:700 13px var(--f-label);letter-spacing:.25em;color:#f6dca6;padding:9px 26px;border:1px solid #8a6a3a;background:#1a0e08}
 .etich3d{position:absolute;transform:translate(-0%,-50%);font:600 11px var(--f-label);letter-spacing:.08em;color:#c8aa84;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px #000}
 .etich3d.qui{color:#ffd890;font-size:13px}
@@ -462,3 +462,28 @@ body.duello #dialogo{bottom:15%}
 .azioni .tpozione{width:30%;height:28%;right:0;top:-34%;color:#ffc0d0;border-color:#ff5a8a}
 .azioni .tguida{width:30%;height:28%;right:34%;top:-34%;color:#d0e0f0}
 .azioni .tguida.acceso{color:#fff;box-shadow:0 0 14px #8ab0ff88,inset 0 0 12px #8ab0ff40}
+
+/* ============ ENIGMI DELLE LAPIDI (al posto delle domande) ============ */
+#quiz{top:4%}
+#qincisione{font:italic 15px/1.35 var(--f-body);color:#b89a78;margin:-6px auto 8px;max-width:640px}
+#qincisione:empty{display:none}
+#qtela{display:block;margin:0 auto;width:min(680px,84vw,calc(54vh * 680 / 380));aspect-ratio:680/380;border:1px solid rgba(184,136,72,.45);box-shadow:0 0 30px #000 inset,0 6px 24px #000a;touch-action:none;cursor:pointer}
+#qspiega{font:16px/1.4 var(--f-body);color:#e8d4b0;margin-top:10px}
+#qspiega kbd{font:700 12px var(--f-label);border:1px solid #8a6a3a;border-radius:4px;padding:0 5px;background:#1a0e08;color:#f6dca6}
+#qlascia{display:flex;align-items:center;gap:9px;font:600 15px var(--f-body);color:#e8d4b0;padding:7px 14px;border:1px solid rgba(184,136,72,.45);background:linear-gradient(90deg,rgba(40,20,10,.85),rgba(14,6,4,.9))}
+#qlascia b{font:700 10px var(--f-label);letter-spacing:.1em;padding:3px 5px;border:1px solid rgba(232,200,140,.5);color:#f0d8a8}
+#qlascia:hover{border-color:#e0bc70;box-shadow:0 0 14px rgba(255,120,40,.35)}
+#qchiedi.via{display:none}
+@media (max-height:520px){#qincisione{display:none}#qtela{width:min(680px,70vw,calc(58vh * 680 / 380))}#qspiega{font-size:13px;margin-top:4px}#qpiede{margin-top:4px}}
+
+/* ============ RISPOSTE A SCELTA NEI DIALOGHI ============ */
+#dialogo .dscelte{list-style:none;margin:10px 0 2px;padding:0;display:none;flex-direction:column;gap:5px}
+#dialogo.sceglie .dscelte{display:flex}
+#dialogo .dscelte li{display:flex;align-items:baseline;gap:10px;padding:6px 12px 6px 8px;font:17px/1.32 var(--f-body);color:#e8d4b0;cursor:pointer;
+  border:1px solid rgba(184,136,72,.28);background:linear-gradient(90deg,rgba(60,24,10,.55),rgba(20,8,4,.2));transition:background .12s,border-color .12s,transform .12s}
+#dialogo .dscelte li b{flex:0 0 auto;font:700 10px var(--f-label);letter-spacing:.08em;color:#f0d8a8;border:1px solid rgba(232,200,140,.5);padding:2px 6px;transform:translateY(-2px)}
+#dialogo .dscelte li.sel{border-color:#f0c070;background:linear-gradient(90deg,rgba(140,52,14,.75),rgba(40,14,6,.35));color:#fff4dc;transform:translateX(4px);box-shadow:0 0 14px rgba(255,120,40,.25)}
+#dialogo .dscelte li.sel b{background:#f0c070;color:#2a0e06}
+#dialogo .dscelte li.usata{opacity:.38;text-decoration:line-through;cursor:default;pointer-events:none}
+#dialogo .dscelte li:hover{border-color:#e0b060}
+body.touch #dialogo .dscelte li{font-size:14px;padding:7px 10px}

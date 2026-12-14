@@ -25,7 +25,8 @@ export function disegnaMappa2d(cv, M, t) {
     if (!L.visto[y * L.w + x]) continue;
     const c = L.tile(x, y);
     let col = null;
-    if (SOLIDI.has(c)) col = c === 'H' || c === '=' ? '#8a6a44' : c === 'x' ? '#6a4a30' : '#4a3428';
+    if (c === 'J') col = '#6a6a78';                     // grata di ferro
+    else if (SOLIDI.has(c)) col = c === 'H' || c === '=' ? '#8a6a44' : c === 'x' ? '#6a4a30' : '#4a3428';
     else if (c === '|') col = '#6a7a3a';
     else if (c === '~') col = '#26404c';
     else if (c === '^') col = '#a02818';
@@ -36,6 +37,9 @@ export function disegnaMappa2d(cv, M, t) {
   const p = 1 / s;
   for (const d of M.decori) if (d.tipo === 'braciere' && L.visto[Math.floor(d.y - 1) * L.w + Math.floor(d.x)]) { ctx.fillStyle = d.acceso ? '#ff9a40' : '#7a5030'; ctx.beginPath(); ctx.arc(d.x, d.y - 0.6, Math.max(0.45, 3 * p), 0, 7); ctx.fill(); }
   for (const l of L.lapidi) if (L.visto[Math.floor(l.y - 1) * L.w + Math.floor(l.x)]) { ctx.fillStyle = l.risolta ? '#7ad870' : '#ffd890'; ctx.fillRect(l.x - 0.5, l.y - 1.6, 1, 1.6); }
+  for (const q of M.pedane || []) if (L.visto[Math.floor(q.y - 1) * L.w + Math.floor(q.x)]) { ctx.fillStyle = q.grata && q.grata.bloccata ? '#7ad870' : '#a8c8ff'; ctx.fillRect(q.x - 0.5, q.y - 0.35, 1, 0.35); }
+  // Virgilio
+  if (M.guida && M.guida.aspetta) { ctx.fillStyle = '#c8d8ff'; ctx.beginPath(); ctx.arc(M.guida.x, M.guida.y - 0.9, Math.max(0.5, 3 * p), 0, 7); ctx.fill(); }
   if (M.uscita && L.visto[Math.floor(M.uscita.y - 1) * L.w + Math.floor(M.uscita.x)]) { ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.arc(M.uscita.x, M.uscita.y - 1, Math.max(0.7, 4 * p), 0, 7); ctx.fill(); }
   // Dante
   const P = M.P, r = Math.max(0.6, 4 * p) * (1 + Math.sin(t * 6) * 0.25);

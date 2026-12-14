@@ -62,7 +62,7 @@ export class Boss extends Nemico {
   /* Dante muore: tutto torna come prima, il boss si riaddormenta */
   ripristina() {
     if (this.vinto) return;
-    this.hp = this.hpMax; this.hpVisto = this.hpMax; this.fase2 = false; this.poise = 0; this.attiva = false;
+    this.hp = this.hpMax; this.hpVisto = this.hpMax; this.fase2 = false; this.poise = 0; this.attiva = false; this.indebolito = false;
     this.x = this.casaX; this.y = this.yTerra; this.vx = this.vy = 0; this.vai('dorme'); this.dir = -1;
     this.colpi.length = this.onde.length = this.sassi.length = 0;
     if (this.g.boss === this) { this.g.boss = null; this.g.cb.boss && this.g.cb.boss('fine', this); }

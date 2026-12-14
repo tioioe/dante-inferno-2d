@@ -65,7 +65,14 @@ export class Giocatore {
     }
     return false;
   }
-  aTerraOra() { return this.g.liv.urtaRett(this.x - this.hw, this.y, this.x + this.hw, this.y + 0.06); }
+  aTerraOra() {
+    const L = this.g.liv;
+    if (L.urtaRett(this.x - this.hw, this.y, this.x + this.hw, this.y + 0.06)) return true;
+    // un pozzo di radici largo uno nel pavimento non fa cadere chi ci cammina sopra:
+    // per scendere si tiene GIÙ (o ci si lascia cadere da un salto)
+    const cx = Math.floor(this.x), ry = Math.floor(this.y + 0.03), H = this.g.input && this.g.input.held;
+    return Math.abs(this.y - Math.round(this.y)) < 0.05 && L.scalabile(cx, ry) && L.solido(cx - 1, ry) && L.solido(cx + 1, ry) && !(H && H.down);
+  }
 
   /* ---------- bordo afferrabile davanti ---------- */
   cercaBordo(d) {

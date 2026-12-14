@@ -87,6 +87,16 @@ const SFX = {
   vittoria: () => { [196, 247, 294, 392, 494].forEach((f, i) => tono(f, 2.2, { vol: 0.09, tipo: 'triangle', a: 0.05, dt: i * 0.12 })); },
   tuono: () => { rumore(2.5, { vol: 0.5, f: 160, f2: 40, q: 0.5, a: 0.02 }); tono(38, 2, { vol: 0.35, f2: 25 }); }
 };
+/* una nota per gli enigmi (campane, scatti, sigilli) */
+export function nota(f, dur = 0.6, tipo = 'campana') {
+  if (!ctx) return;
+  try {
+    if (tipo === 'campana') { tono(f, dur, { vol: 0.16, tipo: 'sine' }); tono(f * 2.76, dur * 0.5, { vol: 0.05, tipo: 'sine' }); tono(f * 5.4, dur * 0.25, { vol: 0.025, tipo: 'sine' }); }
+    else if (tipo === 'scatto') { tono(f, 0.06, { vol: 0.09, tipo: 'square', f2: f * 0.6 }); }
+    else if (tipo === 'fuoco') { tono(f, dur, { vol: 0.08, tipo: 'sawtooth', f2: f * 1.5 }); }
+    else tono(f, dur, { vol: 0.1, tipo });
+  } catch (e) { }
+}
 /* la «voce» delle box dei dialoghi: una sillaba sintetica, niente parole */
 export function blip(f) { if (!ctx) return; try { tono(f, 0.055, { vol: 0.045, tipo: 'triangle', f2: f * 0.92 }); tono(f * 2, 0.03, { vol: 0.012, tipo: 'sine' }); } catch (e) { } }
 export function sfx(n) { if (!ctx) return; const f = SFX[n]; if (f) try { f(); } catch (e) { } }

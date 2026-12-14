@@ -8,6 +8,8 @@ import { ANTINFERNO, LIMBO, LUSSURIA, GOLA, AVARIZIA, STIGE, ERESIA, VIOLENZA, M
 import { DOMANDE, LUCIFERO, USCITA } from './domande.js';
 import { NASTRO } from './nastro.js';
 import { VOCE } from './voce.js';
+import { INCONTRI, MINACCE } from './incontri.js';
+import { SPECIALI } from './speciali.js';
 import { sfondoAntinferno, sfondoLimbo, sfondoLussuria, sfondoGola, sfondoAvarizia, sfondoStige, sfondoEresia, sfondoViolenza, sfondoMalebolge, sfondoCocito } from './sfondi.js';
 import { scenaBarca, apriImbuto, scenaLucifero, scenaUscita, scenaPurgatorio } from './scene3d.js';
 
@@ -57,11 +59,11 @@ export const STORIA = {
         { nome: 'Obolo di Caronte', icona: 'moneta', punti: 500, desc: 'La moneta del traghettatore, perduta da un’anima che non salirà mai sulla barca.' }
       ],
       messaggi: [
-        { x: 3, chi: 'Virgilio', verso: 'Qui si convien lasciare ogne sospetto; ogne viltà convien che qui sia morta.', testo: 'Corri con ← →. Davanti alla lapide premi BARRA per leggerla.', tasti: true },
+        { x: 3, chi: 'Virgilio', verso: 'Qui si convien lasciare ogne sospetto; ogne viltà convien che qui sia morta.', testo: 'Cammina con ← →, corri con SHIFT. Davanti alla lapide premi BARRA: ogni lapide nasconde un meccanismo.', tasti: true },
         { x: 14, chi: 'Virgilio', verso: 'Fama di loro il mondo esser non lassa; misericordia e giustizia li sdegna.', testo: 'Tieni SHIFT per correre. Salta con ↑: correndo salti lontano, da fermo ti aggrappi ai bordi in alto.' },
         { x: 50, chi: 'Virgilio', testo: 'Un demonio ci sbarra il passo. INVIO impugna la spada, BARRA colpisce, ↑ para il colpo.' },
         { x: 63, chi: 'Virgilio', testo: 'La rupe è troppo alta per saltare: sul bordo premi ↓ e scendi lungo le radici.' },
-        { x: 94, chi: 'Virgilio', verso: 'Le cose ti fier conte quando noi fermerem li nostri passi su la trista riviera d’Acheronte.', testo: 'Leggi la lapide: risponde chi conosce il Canto.' }
+        { x: 94, chi: 'Virgilio', verso: 'Le cose ti fier conte quando noi fermerem li nostri passi su la trista riviera d’Acheronte.', testo: 'Esamina la lapide: bracieri, ruote, campane… ogni sigillo ha il suo meccanismo. Sbagliare non costa nulla.' }
       ],
       dopoBarca: 'limbo'
     },
@@ -107,7 +109,7 @@ export const STORIA = {
         { nome: 'Il libro di Lancillotto', icona: 'libro', punti: 1000, desc: '«Galeotto fu ’l libro e chi lo scrisse».' }
       ],
       messaggi: [
-        { x: 3, chi: 'Virgilio', verso: 'Così discesi del cerchio primaio giù nel secondo, che men loco cinghia.', testo: 'Minosse giudica chi entra. Rispondi alla lapide e la porta si apre.' },
+        { x: 3, chi: 'Virgilio', verso: 'Così discesi del cerchio primaio giù nel secondo, che men loco cinghia.', testo: 'Minosse giudica chi entra. Fai scattare il meccanismo della lapide e la porta si apre.' },
         { x: 25, chi: 'Virgilio', testo: 'Senti la bufera? Quando soffia ti spinge: salta nelle pause, o riparati dietro la roccia.' },
         { x: 58, chi: 'Virgilio', testo: 'Quaggiù il vento non arriva. Riprendi fiato.' },
         { x: 100, chi: 'Virgilio', testo: 'Le anime passano come stornelli. Sopra di noi, la stanza di Semiramide nasconde qualcosa.' },
@@ -160,7 +162,7 @@ export const STORIA = {
         { nome: 'Ruota della Fortuna', icona: 'astrolabio', punti: 1000, desc: '«volve sua spera e beata si gode».' }
       ],
       messaggi: [
-        { x: 3, chi: 'Virgilio', verso: 'Taci, maladetto lupo! consuma dentro te con la tua rabbia.', testo: 'Pluto custodisce il cerchio. Rispondi alla lapide e non temere.' },
+        { x: 3, chi: 'Virgilio', verso: 'Taci, maladetto lupo! consuma dentro te con la tua rabbia.', testo: 'Pluto custodisce il cerchio. Sciogli l’enigma della lapide e non temere.' },
         { x: 27, chi: 'Virgilio', testo: 'I massi rotolano avanti e indietro: saltali, oppure sali sulle lastre e aspetta che passino.' },
         { x: 75, chi: 'Virgilio', testo: 'Le radici salgono: in alto si va avanti, in basso resta solo una borsa dimenticata.' },
         { x: 138, chi: 'Virgilio', verso: 'Vostro saver non ha contasto a lei.', testo: 'La sala della Fortuna, che gira i beni del mondo da una gente all’altra.' }
@@ -318,3 +320,9 @@ export const STORIA = {
     { n: 9, nome: 'Cocito', peccato: 'Traditori', canti: 'XXXI–XXXIV' }
   ]
 };
+
+// gli incontri e le minacce dei guardiani (storie/inferno/incontri.js)
+for (const z of STORIA.zone) {
+  z.personaggi = INCONTRI[z.id] || []; z.speciali = SPECIALI[z.id] || {};
+  for (const [k, d] of Object.entries(z.tipi || {})) if (d.boss && MINACCE[k]) d.boss.minaccia = MINACCE[k];
+}

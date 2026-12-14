@@ -16,7 +16,9 @@ import { passaggio, teatro, caricaTre } from './tre.js';
 import { mix, POSE } from './figura.js';
 import { Intro } from './intro.js';
 import { disegnaMappa2d } from './mappa2d.js';
-import { initDialogo, dici as boxDici, parla, avanti as boxAvanti, aggiornaDialogo, inCorso as dialogoInCorso, zitto } from './dialogo.js';
+import { creaEnigma, LW, LH } from './enigmi.js';
+import { provaSpeciale } from './speciali.js';
+import { initDialogo, dici as boxDici, parla, avanti as boxAvanti, aggiornaDialogo, inCorso as dialogoInCorso, zitto, inScelta, muoviScelta, esito as esitoDialogo } from './dialogo.js';
 
 // prova senza schermo visibile (?timer): i fotogrammi arrivano da un timer invece che dallo schermo
 if (params.has('timer')) window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
@@ -143,6 +145,7 @@ function iniziaPartita(s) {
   salva();
 }
 function caricaZona(i, stato = null, energia = 100) {
+  zitto(); if (M && M.boss) hud.bossVia(false);          // niente dialoghi o barre rimasti dalla zona di prima
   G.zonaI = i; const z = STORIA.zone[i];
   M = new Mondo(z, cb, stato); M.P.energia = clamp(energia, 1, M.P.max); M.pozioni = G.pozioni ?? 1;
   R.impostaZona(z, M.liv); R.segui(M.P, 0, true);
@@ -169,7 +172,13 @@ function volante(n, x, y, cls) { const p = schermo(x, y); hud.volante((n > 0 ? '
 const cb = {
   punti(n, motivo, x, y) { G.punti = Math.max(0, G.punti + n); volante(n, x, y); },
   morte(causa) { setTimeout(() => morte(causa), 900); },
-  lapide(l) { apriQuiz(l); },
+  lapide(l) {
+    // una lapide custodita da un personaggio si apre parlandogli, non con un enigma
+    const n = (M.personaggi || []).find(p => p.lapide === l && (p.d.custode || p.d.apre));
+    if (n) { M.P.vx = 0; parlaCon(n); return; }
+    if (apriSpeciale(l)) return;
+    apriQuiz(l);
+  },
   pozione(cosa, n) {
     G.pozioni = n; const p = schermo(M.P.x, M.P.y - 2.3);
     if (cosa === 'presa') { hud.volante('Pozione magica', p.x, p.y, 'h'); if (!G.vistoPozione) { G.vistoPozione = true; dici('Una pozione magica: conservala. Quando sei ferito, premi [pozione] per berla.', 6); } }
@@ -181,12 +190,36 @@ const cb = {
     hud.toast(def.nome, `+${def.punti} punti · ${def.desc || ''}`, def.icona); salva();
   },
   uccisione() { G.uccisioni++; },
+  /* un'anima o un custode: la conversazione ferma il gioco; alcune aprono il passaggio (il Messo celeste) */
+  personaggio(n) { parlaCon(n); },
+  speciale(ev, l, quanti) {
+    if (ev === 'chiaveCaduta') { const p = schermo(M.P.x, M.P.y - 2.6); hud.volante('Ha lasciato cadere una chiave!', p.x, p.y, 'p'); sfx('tic'); }
+    else if (ev === 'chiavePresa') hud.toast('Chiave di ferro nero', `Apre la serratura della lapide ${romano(l.n + 1)}`, null, '#ffd070');
+    else if (ev === 'guardiano') { const p = schermo(M.P.x, M.P.y - 2.6); hud.volante(`Sigillo di sangue: ancora ${quanti}`, p.x, p.y, 'm'); }
+    else if (ev === 'sigilloSpezzato') {
+      hud.toast('Il sigillo di sangue si spezza', `La lapide ${romano(l.n + 1)} è libera: torna a esaminarla`, null, '#ff5a3a'); sfx('porta');
+    }
+  },
   perfetta(x, y) { G.punti += 100; const p = schermo(x, y - 0.8); hud.volante('Parata perfetta! +100', p.x, p.y, 'p'); },
   /* i guardiani dei cerchi: titolo d'ingresso, barra, consiglio di Virgilio, vittoria */
   boss(ev, b) {
     if (ev === 'inizio') {
       hud.boss(b); hud.titoloBoss(b.b.titolo, b.b.nome);
-      setTimeout(() => { if (M && M.boss === b && b.b.virgilio) dici(b.b.virgilio, 7); }, 2600);
+      // il guardiano minaccia, Virgilio consiglia: poi si combatte
+      // la seconda volta (dopo una caduta) niente preamboli: solo la domanda, se c'è
+      const chiave = G.zonaI + ':' + b.id, giaSentito = (G.minacciati ||= new Set()).has(chiave);
+      G.minacciati.add(chiave);
+      const tutte = [...(b.b.minaccia || []), ...(b.b.virgilio ? [{ chi: 'Virgilio', testo: b.b.virgilio }] : [])];
+      const righe = giaSentito ? tutte.filter(r => r.scelte) : tutte;
+      setTimeout(async () => {
+        if (!(M && M.boss === b && righe.length && G.modo === 'gioco')) return;
+        const ok = await conversa(righe);
+        // la risposta giusta scuote il guardiano: comincia stordito e con un quarto di vita in meno
+        if (ok && M && M.boss === b && righe.some(r => r.scelte) && esitoDialogo().sbagli === 0 && !b.indebolito) {
+          b.indebolito = true; b.hp = Math.ceil(b.hpMax * 0.75); b.vai('stordito');
+          const p = schermo(b.x, b.y - 3 * b.sc); hud.volante('Le parole giuste lo scuotono!', p.x, p.y, 'p');
+        }
+      }, 1100);
     } else if (ev === 'vinto') {
       hud.bossVia(true); G.guardiani = (G.guardiani || 0) + 1;
       hud.toast(`${b.b.nome} è vinto`, `+${b.def.punti} punti · la via è libera`, null, '#ff7a30');
@@ -227,74 +260,92 @@ function aggiornaRisurrezione() {
   $('#mfill').style.width = (k * 100).toFixed(1) + '%';
 }
 
-/* ---------- le lapidi: domanda a scelta multipla ---------- */
+/* ---------- le lapidi: enigmi da far scattare (engine/enigmi.js), mai punitivi ---------- */
+const CICLO_ENIGMI = ['leve', 'canali', 'ruote', 'sequenza', 'mosaico', 'canali', 'leve'];
+const EMBLEMI = ['croce', 'corona', 'serpe', 'teschio', 'corona', 'luna', 'fiamma', 'spada', 'occhio', 'luna'];
+function tipoEnigma(z, zi, n) {
+  if (z.enigmi && z.enigmi[n]) return z.enigmi[n];
+  if (z.id === 'avarizia' && (n === 1 || n === 5)) return 'bilancia';
+  return CICLO_ENIGMI[(n + zi * 2) % CICLO_ENIGMI.length];
+}
+const tela = $('#qtela');
+/* tasto G: Virgilio aspetta dove sei (anche su una pedana) oppure torna a seguirti */
+function comandaGuida() {
+  const V = M.guida;
+  if (!V) { volante('Sei solo, qui.', M.P.x, M.P.y - 2.4); return; }
+  const r = V.comanda();
+  if (r === 'aria') return;
+  const p = (M.pedane || []).find(p => Math.abs(p.x - M.P.x) < 0.6 && Math.abs(p.y - M.P.y) < 0.3);
+  const asp = r === 'aspetta';
+  parla([{ chi: 'Dante', testo: asp ? (p ? 'Maestro, resta su questa pietra.' : 'Maestro, aspettami qui.') : 'Maestro, vieni con me.', durata: 1.3 },
+         { chi: 'Virgilio', testo: asp ? (p ? 'La terrò io: va’.' : 'Qui ti aspetto.') : 'Eccomi.', durata: 1.5 }]);
+  G.guidaUsata = true;
+}
 function apriQuiz(l) {
-  const z = STORIA.zone[G.zonaI];
-  const d = (z.domande || [])[l.n];
-  if (!d) { risolviLapide(l); return; }
-  if (l.bloccoFino && M.tempo < l.bloccoFino) return;
+  const z = STORIA.zone[G.zonaI], d = (z.domande || [])[l.n];
   ferma();
+  if (!l.enigma) {
+    const liv = G.zonaI / 9 * 0.8 + l.n / 7 * 0.25;
+    l.enigma = creaEnigma(tipoEnigma(z, G.zonaI, l.n), liv, (G.zonaI + 1) * 7919 + l.n * 131 + 17, { emblema: EMBLEMI[G.zonaI % EMBLEMI.length] });
+  }
+  const E = l.enigma, tz = d && trovaTerzina(d.versi);
   cambiaModo('quiz');
-  const giusta = pick(d.giuste);
-  const opz = mescola([giusta, ...mescola(d.sbagliate).slice(0, 2)]);
-  const tz = trovaTerzina(d.versi);
   $('#qlap').textContent = 'LAPIDE ' + romano(l.n + 1);
   $('#qverso').textContent = tz ? `CANTO ${romano(tz.c)} · VV. ${tz.n}–${tz.n + tz.v.length - 1}` : '';
-  $('#qdom').textContent = d.d;
-  const box = $('#qrisp'); box.innerHTML = '';
-  opz.forEach((o, i) => {
-    const b = document.createElement('button'); b.innerHTML = `<b data-n="${i + 1}">${i + 1}</b><span></span>`; b.querySelector('span').textContent = o;
-    b.addEventListener('click', () => rispondi(i)); box.appendChild(b);
-  });
-  Q = { l, d, opz, giusta, sel: -1, fatto: false, bottoni: [...box.children], aiuto: false };
+  $('#qdom').textContent = E.nome();
+  $('#qincisione').textContent = tz ? `«${tz.v.join(' ')}»` : '';
+  $('#qspiega').innerHTML = hud.tasti(E.spiega());
   $('#qaiuto').textContent = ''; $('#qaiuto').classList.remove('on');
-  $('#qchiedi').disabled = false; $('#qchiedi').classList.toggle('via', !M.guida);
+  $('#qchiedi').classList.toggle('via', !M.guida);
+  Q = { l, E, aiutato: !!l.enigmaAiuto, chiuso: false };
   mostra('quiz', true); sfx('pagina');
-  if (tz) recita(tz);
+  dimensionaTela();
 }
-function rispondi(i) {
-  if (!Q || Q.fatto) return; Q.fatto = true;
-  if (Q.bottoni[i].disabled) { Q.fatto = false; return; }
-  const ok = Q.opz[i] === Q.giusta, l = Q.l, d = Q.d, aiutato = Q.aiuto;
-  Q.bottoni[i].classList.add(ok ? 'giusta' : 'errata');
-  sfx(ok ? 'giusto' : 'sbagliato');
-  if (!ok) { $('#qaiuto').textContent = 'Non è questa. La lapide si richiude per qualche istante.'; $('#qaiuto').classList.add('on'); }
-  setTimeout(async () => {
-    voce.stop(); nascondiVersi(); mostra('quiz', false); Q = null;
-    if (!G.inPartita) return;
-    if (ok) {
-      const premio = !l.errori && !aiutato ? 200 : 100;
-      G.punti += premio; volante(premio, l.x, l.y - 2.5);
-      await risolviLapide(l);
-    } else {
-      // niente morte: la lapide si blocca per un po' e Virgilio dà un consiglio
-      l.errori = (l.errori || 0) + 1; l.bloccoFino = M.tempo + BLOCCO_S;
-      cambiaModo('gioco');
-      dici(d.aiuto || 'Ascolta bene il verso: la risposta è lì dentro.', 7);
-    }
-  }, ok ? 900 : 1400);
+function dimensionaTela() {
+  const r = tela.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  tela.width = Math.max(1, Math.round(r.width * dpr)); tela.height = Math.max(1, Math.round(r.height * dpr));
 }
-const BLOCCO_S = 6;
-/* il consiglio di Virgilio durante la domanda: toglie una risposta sbagliata */
+addEventListener('resize', () => { if (Q) dimensionaTela(); });
+function aggiornaEnigma(dt) {
+  if (!Q) return;
+  const E = Q.E; E.aggiorna(dt);
+  const c = tela.getContext('2d'); if (!tela.width) return;
+  c.setTransform(tela.width / LW, 0, 0, tela.height / LH, 0, 0);
+  E.disegna(c, performance.now() / 1000);
+  if (E.risolto && !Q.chiuso) { Q.chiuso = true; setTimeout(fineEnigma, 1300); }
+}
+async function fineEnigma() {
+  if (!Q) return;
+  const { l, aiutato } = Q;
+  mostra('quiz', false); Q = null;
+  if (!G.inPartita) return;
+  const premio = aiutato ? 100 : 200;
+  G.punti += premio; volante(premio, l.x, l.y - 2.5);
+  l.enigma = null;
+  await risolviLapide(l);
+}
+/* allontanarsi: l'enigma resta com'era, si può tornare quando si vuole */
+function lasciaEnigma() {
+  if (!Q || Q.chiuso) return;
+  mostra('quiz', false); Q = null; cambiaModo('gioco');
+}
+/* Virgilio aiuta: indica la mossa o la fa lui (il premio scende a 100, una volta sola) */
 function chiediAiuto() {
-  if (!Q || Q.fatto || Q.aiuto) return;
-  Q.aiuto = true; sfx('tic');
-  const sbagliate = Q.bottoni.filter((b, k) => Q.opz[k] !== Q.giusta && !b.disabled);
-  const via = pick(sbagliate); if (via) { via.disabled = true; via.classList.add('tolta'); }
-  $('#qaiuto').innerHTML = `<b>Virgilio</b> ${Q.d.aiuto || 'Ascolta il verso: la risposta è lì dentro.'}`; $('#qaiuto').classList.add('on');
-  $('#qchiedi').disabled = true;
+  if (!Q || Q.chiuso || !M.guida) return;
+  const msg = Q.E.aiuto(); if (!msg) return;
+  Q.aiutato = true; Q.l.enigmaAiuto = true; sfx('tic');
+  $('#qaiuto').innerHTML = `<b>Virgilio</b> ${hud.tasti(msg)}`; $('#qaiuto').classList.add('on');
 }
 $('#qchiedi').addEventListener('click', chiediAiuto);
-function muoviSel(d) {
-  if (!Q || Q.fatto) return;
-  Q.sel = (Q.sel + d + Q.bottoni.length) % Q.bottoni.length;
-  Q.bottoni.forEach((b, k) => b.classList.toggle('sel', k === Q.sel)); sfx('tic');
-}
+$('#qlascia').addEventListener('click', lasciaEnigma);
+tela.addEventListener('pointerdown', e => {
+  if (!Q) return; e.preventDefault();
+  const r = tela.getBoundingClientRect();
+  Q.E.clic((e.clientX - r.left) / r.width * LW, (e.clientY - r.top) / r.height * LH);
+});
 addEventListener('keydown', e => {
   if (G.modo !== 'quiz' || !Q) return;
-  const m = /^(Digit|Numpad)([1-3])$/.exec(e.code);
-  if (m) { e.preventDefault(); rispondi(+m[2] - 1); }
-  else if (e.code === 'KeyV' || e.code === 'Digit4' || e.code === 'Numpad4') { e.preventDefault(); chiediAiuto(); }
+  if (e.code === 'KeyV') { e.preventDefault(); chiediAiuto(); }
 });
 async function risolviLapide(l) {
   cambiaModo('passaggio');
@@ -563,16 +614,20 @@ function gestisciTasti() {
       if (I.pressed('pausa')) apriPausa();
       else if (I.pressed('mappa')) apriMappa();
       else if (I.pressed('canti')) apriLettore();
+      else if (I.pressed('guida')) comandaGuida();
       break;
     case 'pausa': if (I.pressed('pausa')) riprendi(); else navVoci($('#pausa .voci')); break;
     case 'mappa': if (I.pressed('mappa') || I.pressed('pausa')) chiudiMappa(); break;
     case 'lettore': if (I.pressed('canti') || I.pressed('pausa')) chiudiLettore(); break;
     case 'quiz':
-      if (I.pressed('down')) muoviSel(1); else if (I.pressed('up')) muoviSel(-1);
-      else if ((I.pressed('azione') || I.pressed('spada')) && Q && Q.sel >= 0) rispondi(Q.sel);
+      if (I.pressed('pausa')) lasciaEnigma();
+      else if (Q) for (const a of ['left', 'right', 'up', 'down', 'azione', 'spada']) if (I.pressed(a)) Q.E.tasto(a);
       break;
     case 'carta': if ((I.pressed('azione') || I.pressed('spada')) && G.cartaVai) G.cartaVai(); break;
-    case 'dialogo': if (I.pressed('azione') || I.pressed('spada') || I.pressed('down')) boxAvanti(); break;
+    case 'dialogo':
+      if (inScelta()) { if (I.pressed('up')) muoviScelta(-1); else if (I.pressed('down')) muoviScelta(1); else if (I.pressed('azione') || I.pressed('spada')) boxAvanti(); }
+      else if (I.pressed('azione') || I.pressed('spada') || I.pressed('down')) boxAvanti();
+      break;
     case 'fine': if (I.pressed('azione') || I.pressed('spada')) $('#fmenu').click(); break;
   }
 }
@@ -583,7 +638,7 @@ let rafId = 0;
 function giro(now) {
   rafId = 0; rafId = requestAnimationFrame(giro);
   const dt = Math.min(0.1, Math.max(0, (now - prima) / 1000)); prima = now; tGlob += dt;
-  aggiornaLettura(); aggiornaAmbiente(); aggiornaDialogo(dt);
+  aggiornaLettura(); aggiornaAmbiente(); aggiornaDialogo(dt); aggiornaEnigma(dt);
   if (G.inPartita && TEMPO.has(G.modo)) {
     G.tempo -= dt;
     if (G.tempo <= 0 && G.modo !== 'lucifero') { tempoScaduto(); return; }
@@ -611,12 +666,26 @@ function giro(now) {
   if (G.inPartita && M && (tSalva += dt) > 3) { tSalva = 0; salva(); }
   if (passi > 0 || !MONDO.has(G.modo)) input.fineFrame();
 }
+function testoLapide(l) {
+  const n = (M.personaggi || []).find(p => p.lapide === l && (p.d.custode || p.d.apre));
+  if (n) return `Parla con ${n.d.chi}`;
+  if (l.speciale) return { chiave: M.presi.has('K' + l.id) ? 'Apri con la chiave' : 'Esamina la serratura', coppia: 'Premi la mano di pietra', guardiani: l.speciale.spezzato ? 'Apri la lapide' : 'Esamina il sigillo' }[l.speciale.tipo];
+  return l.enigma ? 'Riprendi l’enigma' : 'Esamina la lapide';
+}
 function suggerimenti() {
   const P = M.P;
   const c = !P.morto && !P.spada && P.aTerra ? M.cosaVicina() : null;
   const k = `<kbd>${tocco() ? 'AZIONE' : input.nomeTasto(input.tasti.azione)}</kbd>`;
-  hud.prompt(!c ? '' : `${k} ${c.tipo === 'lapide' ? 'Leggi la lapide' : c.tipo === 'pozione' ? 'Prendi la pozione' : 'Raccogli: ' + c.o.def.nome}`);
-  if (c && c.tipo === 'lapide' && c.l.bloccoFino && M.tempo < c.l.bloccoFino) hud.prompt(`La lapide si riapre tra ${Math.ceil(c.l.bloccoFino - M.tempo)} s`);
+  hud.prompt(!c ? '' : `${k} ${c.tipo === 'lapide' ? testoLapide(c.l) : c.tipo === 'pozione' ? 'Prendi la pozione' : c.tipo === 'chiave' ? 'Prendi la chiave' : 'Raccogli: ' + c.o.def.nome}`);
+  // le pedane: chi ci sta sopra può lasciarci Virgilio (tasto G)
+  const kg = `<kbd>${tocco() ? 'VIRGILIO' : input.nomeTasto(input.tasti.guida)}</kbd>`;
+  const ped = !c && M.guida && !P.morto && P.aTerra && (M.pedane || []).find(q => Math.abs(q.x - P.x) < 0.6 && Math.abs(q.y - P.y) < 0.3);
+  if (ped && !(ped.grata && ped.grata.bloccata)) hud.prompt(M.guida.aspetta ? `${kg} Virgilio, seguimi` : `${kg} Virgilio, aspetta su questa pedana`);
+  else if (!c && M.guida && M.guida.aspetta && Math.abs(M.guida.x - P.x) > 10) hud.prompt(`${kg} Richiama Virgilio`);
+  if (ped && !G.visti.has('pedana') && M.guida && !dialogoInCorso()) {
+    G.visti.add('pedana');
+    dici(ped.lapide ? 'Un pulsante, e una mano sulla lapide: vanno premuti insieme. Lasciami qui sopra.' : ped.grata && ped.grata.doppia ? 'Due pietre, un sigillo: vanno premute insieme. Io ne tengo una, se me lo chiedi.' : 'Questa pietra alza la grata, ma ricade presto. Corri, o lasciami qui a tenerla.', 5);
+  }
   const z = M.zona;
   (z.messaggi || []).forEach((m, i) => {
     const id = z.id + ':' + i;
@@ -640,10 +709,49 @@ function suggerimenti() {
 /* ---------- i dialoghi: Virgilio (e gli altri) parlano nella box in basso ---------- */
 function dici(testo, durata) { return boxDici('Virgilio', testo, durata ? { durata } : {}); }
 /* una conversazione che ferma il gioco: si va avanti con BARRA / INVIO o toccando la box */
+/* le lapidi speciali (engine/speciali.js): serratura, due mani, sigillo di sangue */
+const NOMI_SPECIALI = { chiave: 'Serratura', coppia: 'Due mani', guardiani: 'Sigillo di sangue' };
+function apriSpeciale(l) {
+  const r = provaSpeciale(M, l); if (!r) return false;
+  M.P.vx = 0;
+  if (r.ok) {
+    G.punti += 150; const p = schermo(l.x, l.y - 2.4); hud.volante('+150', p.x, p.y, 'p');
+    parla([{ chi: 'Lapide', testo: r.msg, durata: 1.6 }]);
+    if (l.speciale.tipo === 'coppia' && M.guida && M.guida.aspetta) M.guida.comanda();   // fatto: Virgilio lascia il pulsante e torna a seguire
+    risolviLapide(l);
+  } else {
+    conversa([{ chi: 'Lapide', testo: r.msg, sotto: NOMI_SPECIALI[l.speciale.tipo].toUpperCase() }]);
+    if (l.speciale.tipo === 'coppia' && M.guida && !G.visti.has('coppia')) { G.visti.add('coppia'); setTimeout(() => { if (G.modo === 'gioco') dici('Io terrò il pulsante: portami lì e dimmi di aspettare.', 4.5); }, 400); }
+  }
+  return true;
+}
+/* parlare con un personaggio: se custodisce una lapide, la conversazione la apre */
+async function parlaCon(n) {
+  if (n.inCorso || G.modo !== 'gioco') return;
+  n.inCorso = true; n.parlato = true;
+  G.msgDa = performance.now() + 9000;              // Virgilio non interrompe
+  const W = M, ok = await conversa(n.d.righe);
+  n.inCorso = false;
+  // interrotta (cambio di zona, morte, nuova partita): niente premio, si potrà riparlare
+  if (!ok || M !== W || !G.inPartita) { if (M === W) n.parlato = false; return; }
+  const sbagli = esitoDialogo().sbagli, custode = !!n.d.custode && n.lapide && !n.lapide.risolta;
+  const premio = custode ? Math.max(50, 200 - 50 * sbagli) : 50;
+  G.punti += premio;
+  if (custode) { const p = schermo(n.x, n.y - 2.8); hud.volante(sbagli ? `+${premio}` : `Parole giuste! +${premio}`, p.x, p.y, 'p'); }
+  salva();
+  if ((custode || n.d.apre) && n.lapide && !n.lapide.risolta) risolviLapide(n.lapide);
+}
+/* una risposta sbagliata a chi si arrabbia: un colpo che fa male ma non uccide mai */
+function feritaDaParole(danno) {
+  if (!M || M.P.morto) return;
+  const P = M.P; P.energia = Math.max(1, P.energia - danno); P.lampo = 0.3;
+  M.scossa = Math.max(M.scossa || 0, 0.35); sfx('ferito');
+  const p = schermo(P.x, P.y - 2); hud.volante(`−${danno}`, p.x, p.y, 'm');
+}
 async function conversa(righe) {
   if (G.modo !== 'gioco') return parla(righe);
   cambiaModo('dialogo');
-  const ok = await parla(righe, { blocca: true });
+  const ok = await parla(righe, { blocca: true, ferisci: feritaDaParole });
   if (G.modo === 'dialogo') cambiaModo('gioco');
   return ok;
 }

@@ -8,6 +8,9 @@ import { Livello } from './livello.js';
 import { Giocatore, FIS } from './giocatore.js';
 import { Nemico, TIPI_BASE } from './nemici.js';
 import { Boss } from './boss.js';
+import { PERSONAGGI, postoPersonaggio } from './personaggi.js';
+import { initPedane, passoPedane } from './pedane.js';
+import { initSpeciali, passoSpeciali } from './speciali.js';
 import { Compagno } from './compagno.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
@@ -87,6 +90,18 @@ export class Mondo {
     this.ripresa = salvato && salvato.ripresa ? salvato.ripresa : { x: this.liv.partenza.x, y: this.liv.partenza.y, dir: 1 };
     if (salvato) this.liv.ripristina(salvato.liv);
     for (const d of this.decori) if (d.tipo === 'braciere' && salvato && salvato.bracieri && salvato.bracieri.includes(d.id)) d.acceso = true;
+    initPedane(this);
+    // le anime da ascoltare: stanno davanti alla loro lapide
+    const parlati = new Set(salvato && salvato.parlati || []);
+    this.personaggi = (zona.personaggi || []).map((d, i) => {
+      const pos = postoPersonaggio(this.liv, d), def = PERSONAGGI[d.chi];
+      if (!pos || !def) return null;
+      const n = { ...pos, d, def, i, dir: -1, parlato: parlati.has(i), dxPrima: null, attesa: false };
+      this.luci.push({ x: n.x, y: n.y - 1.3, r: def.luce ? 5 : 3.2, col: def.alone || '255,190,130', f: t => 0.75 + Math.sin(t * 2 + n.x) * 0.08 });
+      return n;
+    }).filter(Boolean);
+    // lapidi speciali: chiave dal demone, due mani con Virgilio, sigillo di sangue
+    initSpeciali(this, zona.speciali);
     for (const d of this.decori) if (d.tipo === 'braciere') this.luci.push({ x: d.x, y: d.y - 1.2, r: 4.5, col: '255,140,50', f: t => d.acceso ? 0.9 + Math.sin(t * 9 + d.x) * 0.08 : 0.15 });
     P.metti(this.ripresa.x, this.ripresa.y, this.ripresa.dir);
     this.liv.svela(P.x, P.y - 1, 9);
@@ -97,6 +112,7 @@ export class Mondo {
   stato() {
     return {
       presi: [...this.presi], uccisi: [...this.uccisi], ripresa: this.ripresa, liv: this.liv.stato(),
+      parlati: this.personaggi.filter(n => n.parlato).map(n => n.i),
       bracieri: this.decori.filter(d => d.tipo === 'braciere' && d.acceso).map(d => d.id)
     };
   }
@@ -120,7 +136,11 @@ export class Mondo {
       this.oggetti.splice(this.oggetti.indexOf(o), 1); this.presi.add(o.id); this.pozioni++; this.bevi(); return true;
     }
     this.oggetti.splice(this.oggetti.indexOf(o), 1); this.presi.add(o.id);
-    if (o.tipo === 'pozione') {
+    if (o.tipo === 'chiave') {
+      P.vai('raccoglie'); sfx('manufatto');
+      for (let i = 0; i < 22; i++) this.part.push({ x: o.x, y: o.y - 0.4, vx: rnd(-1.8, 1.8), vy: rnd(-3.5, -0.8), vita: rnd(0.5, 1.1), max: 1.1, col: '255,210,110', r: rnd(0.02, 0.06), g: 1.5, add: 1 });
+      this.cb.speciale && this.cb.speciale('chiavePresa', o.l);
+    } else if (o.tipo === 'pozione') {
       P.vai('raccoglie'); sfx('raccogli'); this.pozioni++;
       for (let i = 0; i < 18; i++) this.part.push({ x: o.x, y: o.y - 0.4, vx: rnd(-1.5, 1.5), vy: rnd(-3, -0.8), vita: rnd(0.5, 1), max: 1, col: '255,90,120', r: rnd(0.02, 0.05), g: 1, add: 1 });
       this.cb.pozione && this.cb.pozione('presa', this.pozioni);
@@ -130,6 +150,26 @@ export class Mondo {
       for (let i = 0; i < 26; i++) this.part.push({ x: o.x, y: o.y - 0.5, vx: rnd(-2, 2), vy: rnd(-4, -1), vita: rnd(0.6, 1.2), max: 1.2, col: '255,220,140', r: rnd(0.03, 0.07), g: 2, add: 1 });
     }
     return true;
+  }
+
+  /* gli incontri: chi aspetta parla quando Dante gli è vicino (o, se l'ha scavalcato con un salto, appena tocca terra).
+     Non si passa oltre senza ascoltare. */
+  incontri() {
+    const P = this.P;
+    for (const n of this.personaggi) {
+      if (n.parlato) continue;
+      const dx = P.x - n.x, dy = P.y - n.y;
+      n.dir = dx >= 0 ? 1 : -1;
+      if (Math.abs(dy) < 4) { if (n.dxPrima != null && Math.sign(dx) !== Math.sign(n.dxPrima) && Math.abs(dx) < 6) n.attesa = true; n.dxPrima = dx; }
+      const vicino = Math.abs(dx) < (n.def.raggio || 2.3) && Math.abs(dy) < 2.6;
+      if (!(vicino || n.attesa) || P.morto || !P.aTerra || P.stato === 'risorge' || P.stato === 'colpito') continue;
+      if (this.boss && this.boss.chiusa > 0) continue;                 // durante il duello si combatte
+      n.parlato = true; n.attesa = false;
+      P.vx = 0; P.dir = n.x >= P.x ? 1 : -1;
+      if (['corsa', 'atterra', 'passoSpada'].includes(P.stato)) P.vai(P.spada ? 'guardia' : 'fermo');
+      this.cb.personaggio && this.cb.personaggio(n);
+      return;
+    }
   }
 
   /* bere una pozione magica: Dante si ferma, beve, e l'energia risale mentre beve (un colpo lo interrompe) */
@@ -205,6 +245,9 @@ export class Mondo {
       if (P.x > A.x1 - 0.45 - P.hw) { P.x = A.x1 - 0.45 - P.hw; if (P.vx > 0) P.vx = 0; }
     }
     if (this.guida) this.guida.passo(dt);
+    passoPedane(this, dt);
+    passoSpeciali(this);
+    this.incontri();
     if (this.zona.vento) this.bufera(dt);
     // trappole della griglia: spuntoni fissi, fiume/lava
     if (!P.morto && P.stato !== 'risorge') {
