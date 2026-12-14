@@ -246,21 +246,26 @@ export const DOMANDE = {
   ]
 };
 
-/* Lucifero: una domanda per faccia, sei risposte sulle sei ali */
+/* Lucifero: una domanda per faccia, sei risposte sulle sei ali.
+   Una risposta sbagliata toglie punti e la domanda torna in un'altra forma (dd),
+   con un'altra combinazione di risposte presa da `sbagliate` (più di cinque). */
 export const LUCIFERO = [
   {
     faccia: 'vermiglia', d: 'Chi ha la testa nella bocca della faccia rossa?', aiuto: 'Tradì Cristo per trenta denari: ha la pena più grande.',
-    giusta: 'Giuda', sbagliate: ['Bruto', 'Cassio', 'Caino', 'Ugolino', 'Ruggieri'],
+    dd: ['Nella bocca vermiglia si dibatte un’anima, col capo dentro e le gambe fuori: chi è?', 'Chi è il traditore che ha la pena più grande, nella bocca rossa?'],
+    giusta: 'Giuda', sbagliate: ['Bruto', 'Cassio', 'Caino', 'Ugolino', 'Ruggieri', 'Gano', 'Bocca degli Abati', 'Antenore'],
     versi: T(34, 61, ['«Quell’anima là sù c’ha maggior pena»,', 'disse ’l maestro, «è Giuda Scarïotto,', 'che ’l capo ha dentro e fuor le gambe mena.'], '«Quell’anima lassù che ha la pena più grande», disse il maestro, «è Giuda Iscariota, che ha la testa dentro la bocca e agita fuori le gambe.')
   },
   {
     faccia: 'nera', d: 'Chi pende dalla faccia nera?', aiuto: 'Uno dei due che tradirono Cesare: si storce senza dire parola.',
-    giusta: 'Bruto', sbagliate: ['Cassio', 'Giuda', 'Catilina', 'Antenore', 'Tolomeo'],
+    dd: ['Dalla bocca nera pende uno che si contorce senza dire parola: chi è?', 'Quale traditore di Cesare pende dal ceffo nero?'],
+    giusta: 'Bruto', sbagliate: ['Cassio', 'Giuda', 'Catilina', 'Antenore', 'Tolomeo', 'Caino', 'Mordredo', 'Gano'],
     versi: T(34, 64, ['De li altri due c’hanno il capo di sotto,', 'quel che pende dal nero ceffo è Bruto:', 'vedi come si storce, e non fa motto!;'], 'Degli altri due, che hanno la testa all’ingiù, quello che pende dalla faccia nera è Bruto: guarda come si contorce senza dire una parola!')
   },
   {
     faccia: 'gialla', d: 'Chi pende dalla faccia gialla?', aiuto: 'L’altro traditore di Cesare, robusto di membra.',
-    giusta: 'Cassio', sbagliate: ['Bruto', 'Giuda', 'Gano', 'Bocca degli Abati', 'Mordredo'],
+    dd: ['Dalla faccia tra bianca e gialla pende un’anima robusta: chi è?', 'Chi è l’altro traditore di Cesare, «che par sì membruto»?'],
+    giusta: 'Cassio', sbagliate: ['Bruto', 'Giuda', 'Gano', 'Bocca degli Abati', 'Mordredo', 'Catilina', 'Ruggieri', 'Tolomeo'],
     versi: T(34, 67, ['e l’altro è Cassio, che par sì membruto.', 'Ma la notte risurge, e oramai', 'è da partir, ché tutto avem veduto».'], 'e l’altro è Cassio, che sembra così robusto. Ma la notte sta tornando, ed è ora di partire, perché abbiamo visto tutto».')
   }
 ];

@@ -290,28 +290,41 @@ export async function scenaLucifero(domande, cb) {
     const occhio = new T.SpotLight(0xffffff, 0, 60, 0.22, 0.7, 1); occhio.position.set(0, 4, 8); scena.add(occhio); scena.add(occhio.target);
     camera.position.set(0, 2.4, 10); camera.lookAt(0, 8.5, -16);
     const ordine = { vermiglia: 0, gialla: 1, nera: 2 };
-    let attiva = null;
-    const nuovaDomanda = () => {
+    let attiva = null, giro = 0, ultima = null, viste = new Set(), posGiusta = -1;
+    const nuovaDomanda = (riprova = false) => {
       etichette.forEach(e => e.remove()); etichette.length = 0;
-      const q = domande[fatto]; dom.textContent = q.d; $('#luaiuto').classList.remove('on');
+      if (!riprova) { giro = 0; ultima = null; viste = new Set(); posGiusta = -1; }
+      const q = domande[fatto], testi = [q.d, ...(q.dd || [])];
+      dom.textContent = testi[giro % testi.length]; if (!riprova) $('#luaiuto').classList.remove('on');
       attiva = testa.facce[ordine[q.faccia] ?? fatto];
       attiva.getWorldPosition(occhio.target.position); occhio.target.position.y -= 0.3; occhio.intensity = 140;
-      const risposte = [q.giusta, ...q.sbagliate.slice(0, 5)].sort(() => Math.random() - 0.5);
+      // sei ali: la giusta e cinque sbagliate (prima quelle non ancora viste, mai quella appena scelta),
+      // e la giusta non resta sulla stessa ala del giro prima
+      const pool = q.sbagliate.filter(r => r !== ultima), mesc = a => a.sort(() => Math.random() - 0.5);
+      const sb = [...mesc(pool.filter(r => !viste.has(r))), ...mesc(pool.filter(r => viste.has(r)))].slice(0, 5);
+      sb.forEach(r => viste.add(r));
+      const risposte = mesc([q.giusta, ...sb]);
+      let kg = risposte.indexOf(q.giusta);
+      if (kg === posGiusta) { const j = (kg + 1 + Math.floor(Math.random() * 5)) % 6; [risposte[kg], risposte[j]] = [risposte[j], risposte[kg]]; kg = j; }
+      posGiusta = kg;
       risposte.forEach((r, i) => {
         const b = document.createElement('button'); b.className = 'ala3d'; b.innerHTML = `<i>${i + 1}</i><span></span>`; b.querySelector('span').textContent = r; b.dataset.r = r;
         document.body.appendChild(b); etichette.push(b); b.onclick = () => scegli(b, r === q.giusta);
       });
-      cb.recita && cb.recita(q.versi);
+      if (!riprova) cb.recita && cb.recita(q.versi);
     };
     let bloccato = false;
     const scegli = (b, giusta) => {
       if (bloccato) return; bloccato = true;
       if (giusta) { b.classList.add('giusta'); sfx('giusto'); cb.giusto && cb.giusto(); setTimeout(() => { fatto++; bloccato = false; if (fatto >= domande.length) { etichette.forEach(e => e.remove()); fine(); } else nuovaDomanda(); }, 1400); }
       else {
-        // niente morte: l'ala sbagliata si spegne, Virgilio consiglia e si riprova
-        b.classList.add('errata'); b.disabled = true; sfx('sbagliato'); cb.sbagliato && cb.sbagliato();
-        $('#luaiuto').innerHTML = `<b>Virgilio</b> ${domande[fatto].aiuto || 'Ascolta il verso: la risposta è lì.'}`; $('#luaiuto').classList.add('on');
-        setTimeout(() => { bloccato = false; }, 2200);
+        // niente morte: l'ala sbagliata si spegne e costa punti, Virgilio consiglia,
+        // poi la domanda torna in un'altra forma con un'altra combinazione di risposte
+        b.classList.add('errata'); b.disabled = true; sfx('sbagliato');
+        const tolti = cb.sbagliato ? cb.sbagliato() : 0;
+        $('#luaiuto').innerHTML = `<b>Virgilio</b> ${domande[fatto].aiuto || 'Ascolta il verso: la risposta è lì.'}${tolti ? ` <em>−${tolti} punti</em>` : ''}`; $('#luaiuto').classList.add('on');
+        ultima = b.dataset.r; giro++;
+        setTimeout(() => { bloccato = false; nuovaDomanda(true); }, 2200);
       }
     };
     const tasti = e => { const m = /^(Digit|Numpad)([1-6])$/.exec(e.code); if (m && etichette[+m[2] - 1] && !etichette[+m[2] - 1].disabled) etichette[+m[2] - 1].click(); };

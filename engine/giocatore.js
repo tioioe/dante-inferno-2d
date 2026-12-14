@@ -13,8 +13,13 @@ export const FIS = {
   ALTO: 1.7, BASSO: 1.08, MEZZA: 0.27,
   MANI: 2.05,           // altezza delle mani sopra i piedi con le braccia alzate
   APPESO: 1.9,          // piedi sotto il bordo quando si è appesi
-  CADUTA_OK: 3.4, CADUTA_MORTE: 6.6,
-  PARETE_SU: 2.3, PARETE_GIU: 2.7
+  CADUTA_OK: 4.2, CADUTA_MORTE: 6.6,
+  PARETE_SU: 2.3, PARETE_GIU: 2.7,
+  // salti meno punitivi
+  COYOTE: 0.13,         // dopo aver passato il bordo camminando si può ancora saltare per un attimo
+  TAMPONE: 0.15,        // il salto premuto poco prima di toccare terra parte appena si atterra
+  DANNO_CADUTA: 15,     // caduta media (oltre CADUTA_OK): botta, non morte
+  DANNO_SALTO: 20       // salto sbagliato (pozzo, spuntoni, lava, caduta troppo alta): si torna all'ultimo punto sicuro
 };
 
 /* i colpi a terra: durata, istante del colpo, finestra per legare il successivo, slancio in avanti, forza */
@@ -37,8 +42,9 @@ export class Giocatore {
     this.app = null; this.anim = null; this.lampo = 0; this.luce = 0;
     this.colpoFatto = false; this.morto = false; this.causa = ''; this.parato = 0; this.scia = []; this.nastro = null;
     this.combo = 0; this.buf = false; this.rinculo = 0; this.riposta = 0; this.attAria = null;   // combattimento alla Hollow Knight
+    this.coyote = 0; this.bufSalto = 0; this.sicuro = null;         // salti meno punitivi
   }
-  metti(x, y, dir = 1) { this.x = x; this.y = y; this.vx = this.vy = 0; this.dir = dir; this.stato = 'fermo'; this.t = 0; this.spada = false; this.hh = FIS.ALTO; this.morto = false; this.inv = 0; this.app = null; this.anim = null; this.posa = null; this.aTerra = true; }
+  metti(x, y, dir = 1) { this.x = x; this.y = y; this.vx = this.vy = 0; this.dir = dir; this.stato = 'fermo'; this.t = 0; this.spada = false; this.hh = FIS.ALTO; this.morto = false; this.inv = 0; this.app = null; this.anim = null; this.posa = null; this.aTerra = true; this.coyote = 0; this.bufSalto = 0; }
   vai(s) { if (s !== 'aria') this.attAria = null; this.stato = s; this.t = 0; }
 
   /* ---------- collisioni ---------- */
@@ -80,11 +86,11 @@ export class Giocatore {
     const mani = this.y - FIS.MANI;
     // saltando dritti in su si perdona di più: ci si aggancia anche stando un po' sotto il bordo
     const verticale = this.stato === 'aria' && this.anim === 'su';
-    const dmin = verticale ? -0.5 : -0.05, dmax = verticale ? 0.6 : 0.34;
+    const dmin = verticale ? -0.5 : -0.08, dmax = verticale ? 0.6 : 0.48;
     const fronte = this.x + d * this.hw;
     const colonne = [...new Set([0.05, 0.3, 0.6, -0.25, -0.5].map(k => Math.floor(fronte + d * k)))];
     for (let r = Math.floor(mani - 0.5); r <= Math.floor(mani + 0.7); r++) {
-      if (mani < r - 0.4 || mani > r + 0.55) continue;
+      if (mani < r - 0.5 || mani > r + 0.7) continue;
       for (const fc of colonne) {
         if (!L.solido(fc, r) || L.solido(fc, r - 1)) continue;
         if (L.solido(fc - d, r) || L.solido(fc - d, r - 1)) continue;
@@ -146,6 +152,36 @@ export class Giocatore {
     if (this.aTerra && !['appeso', 'sale', 'scende', 'parete'].includes(this.stato)) { this.vx = -sgn(daX - this.x) * 3; this.vai('colpito'); }
     return 'ferito';
   }
+  /* ---------- salti sbagliati: non si muore, si torna all'ultimo punto sicuro ----------
+     L'ultimo punto sicuro è l'ultimo posto dove Dante stava coi piedi ben piantati: non sul bordo,
+     non su un pavimento che crolla, non accanto a spuntoni o lava. Un salto finito nel pozzo,
+     sugli spuntoni, nella lava o da troppo in alto costa DANNO_SALTO di energia e lo rimette lì.
+     Si muore davvero solo se l'energia non basta. */
+  segnaSicuro() {
+    if (this.morto || !this.aTerra || !['fermo', 'corsa', 'guardia', 'passoSpada'].includes(this.stato)) return;
+    const L = this.g.liv, gy = Math.round(this.y);
+    if (Math.abs(this.y - gy) > 0.02 || gy < 2 || gy > L.h - 1 || this.x < 1 || this.x > L.w - 1) return;   // fuori dalla mappa non vale
+    const pieno = x => { const t = L.tile(x, gy); return L.solido(x, gy) && t !== 'x' && t !== 'J'; };
+    if (!pieno(Math.floor(this.x - this.hw - 0.3)) || !pieno(Math.floor(this.x + this.hw + 0.3)) || !pieno(Math.floor(this.x))) return;
+    for (let x = Math.floor(this.x) - 2; x <= Math.floor(this.x) + 2; x++) for (let y = gy - 2; y <= gy + 1; y++) { const t = L.tile(x, y); if (t === '^' || t === '~') return; }
+    if (this.g.trappolaVicina && this.g.trappolaVicina(this.x, this.y)) return;
+    // non sotto una grata (si può richiudere)
+    const O = L.orig; if (O) for (let x = Math.floor(this.x - this.hw); x <= Math.floor(this.x + this.hw); x++) for (let y = gy - 2; y < gy; y++) if (O[y] && O[y][x] === 'J') return;
+    this.sicuro = { x: this.x, y: gy, dir: this.dir };
+  }
+  inciampa(causa) {
+    if (this.morto) return;
+    const L = this.g.liv;
+    const valido = S => S && L.solido(Math.floor(S.x), S.y) && !L.urtaRett(S.x - this.hw, S.y - FIS.ALTO, S.x + this.hw, S.y - 0.01);
+    // l'ultimo punto sicuro; se nel frattempo non va più bene (una grata, un crollo), l'ultima ripresa
+    const r = this.g.ripresa, S = valido(this.sicuro) ? this.sicuro : r && valido({ x: r.x, y: Math.round(r.y), dir: r.dir }) ? { x: r.x, y: Math.round(r.y), dir: r.dir || 1 } : null;
+    if (!S || this.energia <= FIS.DANNO_SALTO) { this.muori(causa); return; }
+    const da = { x: this.x, y: this.y };
+    this.metti(S.x, S.y, S.dir);
+    this.energia -= FIS.DANNO_SALTO; this.lampo = 0.35; this.inv = 1.0; this.vai('atterra'); this.anim = 0.35;
+    this.g.eventi.danno && this.g.eventi.danno(FIS.DANNO_SALTO, 'caduta');
+    this.g.eventi.inciampo && this.g.eventi.inciampo(causa, da);
+  }
   muori(causa) {
     if (this.morto) return; this.morto = true; this.energia = 0; this.causa = causa;
     this.spada = false; this.vai('morto'); this.g.sfx('morte'); this.g.eventi.morte && this.g.eventi.morte(causa);
@@ -157,12 +193,16 @@ export class Giocatore {
     this.t += dt; if (this.inv > 0) this.inv -= dt; if (this.lampo > 0) this.lampo -= dt; if (this.luce > 0) this.luce -= dt * 3; if (this.parato > 0) this.parato -= dt; if (this.rinculo > 0) this.rinculo -= dt; if (this.riposta > 0) this.riposta -= dt;
     const asse = (H.right ? 1 : 0) - (H.left ? 1 : 0);
     const s = this.stato;
+    if (this.coyote > 0) this.coyote -= dt;
+    if (this.bufSalto > 0) this.bufSalto -= dt;
     if (this.g.bloccato || s === 'risorge') { this.fisicaTerra(dt, 0); return; }
     if (s === 'morto') { this.vx *= 0.9; if (!this.aTerra) this.fisicaAria(dt); return; }
 
     // ---- azioni a terra senza spada ----
     if (['fermo', 'corsa', 'accovacciato', 'atterra'].includes(s)) {
-      if (s === 'atterra' && this.t < (this.anim || 0.1)) { this.fisicaTerra(dt, 0); return; }
+      // da un atterraggio leggero si riparte subito col salto prenotato
+      const prenotato = this.bufSalto > 0 || I.peek('up');
+      if (s === 'atterra' && this.t < (this.anim || 0.1) && !(prenotato && (this.anim || 0.1) <= 0.2)) { this.fisicaTerra(dt, 0); return; }
       if (I.pressed('spada') && s !== 'accovacciato') { this.vx = 0; this.vai('sguaina'); this.g.sfx('spada'); return; }
       if (I.pressed('pozione') && this.g.eventi.bevi && this.g.eventi.bevi()) return;
       if (I.pressed('azione')) {
@@ -183,8 +223,9 @@ export class Giocatore {
         this.hh = FIS.BASSO; this.fisicaTerra(dt, 0); return;
       }
       if (s === 'accovacciato') { if (!this.urta(this.x, this.y, FIS.ALTO)) { this.hh = FIS.ALTO; this.vai('fermo'); } else { this.fisicaTerra(dt, 0); return; } }
-      // salto / salita
-      if (I.pressed('up')) {
+      // salto / salita (anche quello premuto un attimo prima di atterrare)
+      if (I.pressed('up') || this.bufSalto > 0) {
+        this.bufSalto = 0;
         if (L.scalabile(Math.floor(this.x), Math.floor(this.y - 0.5)) || L.scalabile(Math.floor(this.x), Math.floor(this.y - 1.5))) { this.x = Math.floor(this.x) + 0.5; this.vai('parete'); this.vx = 0; return; }
         const corre = Math.abs(this.vx) > 3.4;
         if (corre) { this.vx = FIS.SALTO_CORSA[0] * this.dir; this.vy = -FIS.SALTO_CORSA[1]; this.salta('lungo'); return; }
@@ -215,6 +256,16 @@ export class Giocatore {
       return;
     }
     if (s === 'aria') {
+      // passato il bordo camminando, per un attimo si salta ancora come da terra
+      if (this.coyote > 0 && this.anim === 'caduta' && I.peek('up')) {
+        I.pressed('up'); this.coyote = 0;
+        if (Math.abs(this.vx) > 3.4) { this.vx = FIS.SALTO_CORSA[0] * this.dir; this.vy = -FIS.SALTO_CORSA[1]; this.salta('lungo'); }
+        else if (asse) { this.dir = asse; this.vx = FIS.SALTO_AVANTI[0] * asse; this.vy = -FIS.SALTO_AVANTI[1]; this.salta('avanti'); }
+        else { this.vx = 0; this.vy = -FIS.SALTO_SU; this.salta('su'); }
+        return;
+      }
+      // il salto premuto in aria resta prenotato per un attimo: parte appena si tocca terra
+      if (I.peek('up')) this.bufSalto = FIS.TAMPONE;
       // colpi in aria: di lato, in alto (↑), in giù (↓) per rimbalzare su nemici e spuntoni
       if (I.pressed('azione') && (!this.attAria || this.attAria.t > 0.28)) { this.attAria = { tipo: H.down ? 'giu' : H.up ? 'su' : 'lato', t: 0, fatto: false }; this.g.sfx('fendente'); }
       if (this.attAria) {
@@ -235,6 +286,8 @@ export class Giocatore {
       }
       // controllo in volo leggero
       if (asse && this.anim !== 'lungo') this.vx = clamp(this.vx + asse * FIS.ARIA * dt, -FIS.CORSA, FIS.CORSA);
+      // nel salto lungo non si accelera, ma tirando indietro si frena (per non volare oltre)
+      else if (asse && this.anim === 'lungo' && asse !== sgn(this.vx)) { const v = Math.abs(this.vx) - FIS.ARIA * 0.9 * dt; this.vx = v > 0 ? sgn(this.vx) * v : 0; }
       if (asse && asse !== this.dir && this.anim === 'caduta' && Math.abs(this.vx) < 1) this.dir = asse;
       // aggrapparsi alle pareti scalabili
       // (cadendo veloce lungo le radici ci si afferra da soli: un pozzo di radici non è un precipizio)
@@ -353,6 +406,7 @@ export class Giocatore {
   }
   salta(tipo) {
     this.anim = tipo; this.vai('aria'); this.aTerra = false; this.hh = FIS.ALTO; this.apice = this.y;
+    this.coyote = 0;
     if (tipo !== 'caduta') this.g.sfx('salto');
   }
   fisicaTerra(dt, vx) {
@@ -366,10 +420,12 @@ export class Giocatore {
     // si è finiti nel vuoto?
     if (!this.aTerraOra()) {
       if (this.stato === 'morto') { this.aTerra = false; return; }
+      const camminava = ['fermo', 'corsa', 'atterra'].includes(this.stato);
       this.spada = false; this.hh = FIS.ALTO;
       this.vy = 0; this.salta('caduta'); this.apice = this.y;
-      // piccolo margine: si mantiene la spinta della corsa
+      // piccolo margine: si mantiene la spinta della corsa, e per un attimo si può ancora saltare
       this.vx = vx * 0.85;
+      if (camminava) this.coyote = FIS.COYOTE;
     } else this.aTerra = true;
   }
   fisicaAria(dt) {
@@ -383,12 +439,12 @@ export class Giocatore {
       const h = this.y - this.apice;
       this.aTerra = true; this.vy = 0;
       if (this.stato === 'morto') return;
-      if (h > FIS.CADUTA_MORTE) { this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.6); this.muori('caduta'); return; }
+      if (h > FIS.CADUTA_MORTE) { this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.6); this.inciampa('caduta'); return; }
       if (h > FIS.CADUTA_OK) {
-        this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.35);
-        this.energia -= 30; this.lampo = 0.3; this.g.eventi.danno && this.g.eventi.danno(30, 'caduta');
+        this.g.sfx('atterraPesante'); this.g.eventi.scossa && this.g.eventi.scossa(0.3);
+        this.energia -= FIS.DANNO_CADUTA; this.lampo = 0.3; this.g.eventi.danno && this.g.eventi.danno(FIS.DANNO_CADUTA, 'botta');
         if (this.energia <= 0) { this.muori('caduta'); return; }
-        this.vx = 0; this.anim = 0.55; this.vai('atterra'); this.g.eventi.polvere && this.g.eventi.polvere(this.x, this.y, 10); return;
+        this.vx = 0; this.anim = 0.4; this.vai('atterra'); this.g.eventi.polvere && this.g.eventi.polvere(this.x, this.y, 10); return;
       }
       this.g.sfx('atterra'); this.g.eventi.polvere && this.g.eventi.polvere(this.x, this.y, 4);
       const corre = this.anim === 'lungo' && Math.abs(this.vx) > 3;

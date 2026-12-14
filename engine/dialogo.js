@@ -9,13 +9,17 @@
                              i versi della Commedia nella stessa box
    - avanti()                completa la riga o passa alla successiva
    Battuta: { chi, testo, verso:bool (corsivo tra «»), sotto, durata }
-   Battuta con risposte a scelta (solo nei dialoghi bloccanti):
-     { chi, testo, ancora, scelte: [{ t, ok, poi: [battute], danno }] }
-     Dante dice la risposta scelta, poi seguono le battute `poi`.
-     Una risposta sbagliata (ok:false) conta uno sbaglio e la domanda
-     torna (col testo `ancora`, se c'è) senza quella risposta: si
-     arriva sempre in fondo, ma le parole giuste valgono di più.
-     esito() → { sbagli, danno } della conversazione appena finita.
+   Domanda (solo nei dialoghi bloccanti):
+     { chi, domanda: { testi: [formulazioni], giusta: { t: [formulazioni], poi: [battute] },
+                       sbagliate: [{ t, poi: [battute] }, …almeno quattro] } }
+     A ogni giro: una formulazione della domanda, una della risposta
+     giusta e due sbagliate (prima quelle mai viste, mai quella appena
+     scelta), in ordine sempre diverso. Dante dice la risposta scelta,
+     poi seguono le battute `poi`. Una risposta sbagliata non fa male:
+     toglie punti (opzione `punisci` di parla) e la domanda torna
+     riformulata, con un'altra combinazione di risposte.
+     (Vecchio formato, ancora accettato: { chi, testo, ancora, scelte: [{ t, ok, poi }] }.)
+     esito() → { sbagli } della conversazione appena finita.
    ============================================================ */
 import { POSE, disegnaDante, disegnaDemone, VIRGILIO } from './figura.js';
 import { blip } from './audio.js';
@@ -29,7 +33,7 @@ const TIMBRI = { Virgilio: 150, Dante: 220, Lapide: 95, Iscrizione: 95, Sigillo:
 const D = {
   el: null, rit: null, nome: null, testo: null, sotto: null, freccia: null, barra: null,
   coda: [], riga: null, i: 0, acc: 0, fine: 0, blocca: false, res: null, attesa: 0, tz: null,
-  scelte: null, sel: 0, sbagli: 0, danno: 0, esito: { sbagli: 0, danno: 0 },
+  scelte: null, sel: 0, sbagli: 0, esito: { sbagli: 0 },
   stili: {},                         // ritratti dei demoni: nome → stile (dai tipi delle zone)
   tasti: s => s                      // per scrivere i tasti nel testo (lo imposta main.js)
 };
@@ -93,14 +97,33 @@ function mostra(r) {
   D.el.querySelector('.dritr').classList.toggle('via', !r.chi);
 }
 function prossima() {
-  const r = D.coda.shift();
+  let r = D.coda.shift();
+  if (r && r.domanda) r = componi(r);
   if (r) { mostra(r); return; }
   chiudi(true);
+}
+/* ---------- le domande a più giri ---------- */
+const SBAGLIATE_PER_GIRO = 2;
+function mescola(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function componi(r) {
+  const q = r.domanda, g = r.giro || 0;
+  const st = r.stato || (r.stato = { viste: new Set(), ultima: null, posGiusta: -1 });
+  const giusta = { t: q.giusta.t[g % q.giusta.t.length], ok: true, poi: q.giusta.poi };
+  // prima le sbagliate mai viste, mai quella appena scelta
+  const pool = q.sbagliate.filter(o => o !== st.ultima);
+  const scelte = [...mescola(pool.filter(o => !st.viste.has(o))), ...mescola(pool.filter(o => st.viste.has(o)))]
+    .slice(0, SBAGLIATE_PER_GIRO).map(o => { st.viste.add(o); return { t: o.t, ok: false, poi: o.poi, orig: o }; });
+  const tutte = mescola([giusta, ...scelte]);
+  // la risposta giusta non resta nello stesso posto del giro prima
+  let k = tutte.indexOf(giusta);
+  if (k === st.posGiusta && tutte.length > 1) { const j = (k + 1 + Math.floor(Math.random() * (tutte.length - 1))) % tutte.length; [tutte[k], tutte[j]] = [tutte[j], tutte[k]]; k = j; }
+  st.posGiusta = k;
+  return { chi: r.chi, sotto: r.sotto, testo: q.testi[g % q.testi.length], scelte: tutte, sorgente: r };
 }
 function chiudi(fatto) {
   D.el.classList.add('via'); D.riga = null; D.coda.length = 0; D.blocca = false; D.ultimoChi = null;
   D.scelte = null; D.lista.innerHTML = ''; D.el.classList.remove('sceglie');
-  D.esito = { sbagli: D.sbagli, danno: D.danno };
+  D.esito = { sbagli: D.sbagli };
   const res = D.res; D.res = null; if (res) res(fatto);
 }
 
@@ -127,9 +150,11 @@ function scegli(k, daTasto) {
   if (daTasto && k !== D.sel) { D.sel = k; evidenzia(); }
   const r = D.riga, dopo = [{ chi: 'Dante', testo: o.t }, ...(o.poi || [])];
   if (!o.ok) {
-    o.usata = true; D.sbagli++; D.danno += o.danno || 0;
-    if (o.danno && D.ferisci) D.ferisci(o.danno);
-    dopo.push({ ...r, testo: r.ancora || r.testo });          // la domanda torna, senza la risposta sbagliata
+    // sbagliare non fa male: costa punti, e la domanda torna riformulata con altre risposte
+    D.sbagli++;
+    if (D.punisci) D.punisci(o);
+    if (r.sorgente) { r.sorgente.stato.ultima = o.orig; dopo.push({ ...r.sorgente, giro: (r.sorgente.giro || 0) + 1 }); }
+    else { o.usata = true; dopo.push({ ...r, testo: r.ancora || r.testo }); }    // vecchio formato
   }
   D.scelte = null; D.lista.innerHTML = ''; D.el.classList.remove('sceglie');
   D.coda.unshift(...dopo);
@@ -143,13 +168,14 @@ export function dici(chi, testo, opz = {}) {
   return parla([{ chi, testo, ...opz }], {});
 }
 /* più battute; con { blocca:true } si va avanti solo a tasto */
-export function parla(righe, { blocca = false, ferisci = null } = {}) {
+export function parla(righe, { blocca = false, punisci = null } = {}) {
   // una battuta di passaggio non interrompe mai una conversazione che ferma il gioco
   if (D.blocca && D.res && !blocca) return Promise.resolve(false);
   if (D.res) { const r = D.res; D.res = null; r(false); }
   // ogni conversazione riparte con le sue risposte tutte disponibili
   for (const r of righe) for (const o of r.scelte || []) o.usata = false;
-  D.coda = righe.slice(); D.blocca = blocca; D.tz = null; D.sbagli = 0; D.danno = 0; D.ferisci = ferisci;
+  D.coda = righe.map(r => r.domanda ? { ...r, giro: 0, stato: null } : r);   // le domande ripartono dal primo giro
+  D.blocca = blocca; D.tz = null; D.sbagli = 0; D.punisci = punisci;
   const p = new Promise(res => { D.res = res; });
   prossima();
   return p;

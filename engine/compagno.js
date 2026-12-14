@@ -42,15 +42,15 @@ export class Compagno {
     if (L.solido(Math.floor(x), cy)) y = cy;
     this.x = x; this.y = y; this.dir = P.dir; this.stato = 'fermo'; this.posa = null; this.alfa = 0;
     this.scia.push({ x: this.x, y: this.y, s: 0, stato: 'fermo', dir: P.dir, vy: 0, anim: null, t: 0 });
-    this.aggiungi(P);
+    this.aggiungi(P, true);
     this.s = 0;
   }
-  aggiungi(P) {
+  aggiungi(P, forza = false) {
     const u = this.scia[this.scia.length - 1];
     const d = Math.hypot(P.x - u.x, P.y - u.y);
     let stato = P.stato; if (SPADA.has(stato)) stato = Math.abs(P.vx) > 0.3 ? 'corsa' : 'fermo';
     if (d < 0.04 && stato === u.stato) return;
-    if (d > 6) { this.riparti(); return; }            // Dante è stato spostato (ripresa, nuova zona)
+    if (d > 6 && !forza) { this.riparti(); return; }  // Dante è stato spostato (ripresa, nuova zona)
     this.S += d;
     this.scia.push({ x: P.x, y: P.y, s: this.S, stato, dir: P.dir, vy: P.vy, anim: P.anim && typeof P.anim === 'string' ? P.anim : null, t: P.t });
   }
@@ -95,6 +95,20 @@ export class Compagno {
     if (muove) this.fase += Math.abs(this.s - prima) * (st === 'parete' ? 0.7 : 0.36);
     // la scia vecchia non serve più
     if (i > 40) { this.scia.splice(0, i - 2); }
+  }
+  /* Dante è tornato di colpo all'ultimo punto sicuro (un salto sbagliato): la scia si taglia lì,
+     così Virgilio non rifà il salto finito male. Se stava aspettando su una pedana, resta lì. */
+  torna(x, y) {
+    const sc = this.scia;
+    for (let i = sc.length - 1; i >= 0; i--) {
+      if (Math.abs(sc[i].x - x) < 0.8 && Math.abs(sc[i].y - y) < 0.3 && A_TERRA.has(sc[i].stato)) {
+        sc.length = i + 1; this.S = sc[i].s;
+        if (this.aspetta) { if (this.aspetta.s > this.S) this.aspetta.s = this.S; return; }
+        if (this.s > this.S - 0.5) { this.s = Math.max(sc[0].s, this.S - DIST); this.alfa = 0; }   // era già nel salto: ricompare dietro
+        return;
+      }
+    }
+    if (!this.aspetta) this.riparti();
   }
   /* il comando di Dante (tasto G): «aspetta qui» nel punto dove sta lui, oppure «seguimi» */
   comanda() {

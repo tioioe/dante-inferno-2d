@@ -200,6 +200,10 @@ const cb = {
       hud.toast('Il sigillo di sangue si spezza', `La lapide ${romano(l.n + 1)} è libera: torna a esaminarla`, null, '#ff5a3a'); sfx('porta');
     }
   },
+  // un salto sbagliato: niente morte, si torna all'ultimo punto sicuro con un po' di energia in meno
+  inciampo(causa) {
+    if (!G.visti.has('inciampo')) { G.visti.add('inciampo'); setTimeout(() => { if (G.modo === 'gioco') dici('Piano, figliuolo: un passo falso costa fatica, non la vita. Riprova il salto.', 4.5); }, 500); }
+  },
   perfetta(x, y) { G.punti += 100; const p = schermo(x, y - 0.8); hud.volante('Parata perfetta! +100', p.x, p.y, 'p'); },
   /* i guardiani dei cerchi: titolo d'ingresso, barra, consiglio di Virgilio, vittoria */
   boss(ev, b) {
@@ -210,12 +214,12 @@ const cb = {
       const chiave = G.zonaI + ':' + b.id, giaSentito = (G.minacciati ||= new Set()).has(chiave);
       G.minacciati.add(chiave);
       const tutte = [...(b.b.minaccia || []), ...(b.b.virgilio ? [{ chi: 'Virgilio', testo: b.b.virgilio }] : [])];
-      const righe = giaSentito ? tutte.filter(r => r.scelte) : tutte;
+      const righe = giaSentito ? tutte.filter(r => r.scelte || r.domanda) : tutte;
       setTimeout(async () => {
         if (!(M && M.boss === b && righe.length && G.modo === 'gioco')) return;
         const ok = await conversa(righe);
         // la risposta giusta scuote il guardiano: comincia stordito e con un quarto di vita in meno
-        if (ok && M && M.boss === b && righe.some(r => r.scelte) && esitoDialogo().sbagli === 0 && !b.indebolito) {
+        if (ok && M && M.boss === b && righe.some(r => r.scelte || r.domanda) && esitoDialogo().sbagli === 0 && !b.indebolito) {
           b.indebolito = true; b.hp = Math.ceil(b.hpMax * 0.75); b.vai('stordito');
           const p = schermo(b.x, b.y - 3 * b.sc); hud.volante('Le parole giuste lo scuotono!', p.x, p.y, 'p');
         }
@@ -393,7 +397,8 @@ async function avviaLucifero() {
   ambiente({ nota: 41, filtro: 180, vento: 700, ventoVol: 0.26, sospiri: 0.04 });
   const ok = await STORIA.scene.lucifero(STORIA.lucifero, {
     recita: v => { const tz = trovaTerzina(v); if (tz) recita(tz); },
-    giusto() { G.punti += 300; }, sbagliato() { }
+    giusto() { G.punti += 300; },
+    sbagliato() { const tolti = Math.min(PENA_RISPOSTA, G.punti); G.punti -= tolti; return PENA_RISPOSTA; }   // si toglie dal punteggio, poi la domanda torna in un'altra forma
   });
   voce.stop(); nascondiVersi();
   if (!G.inPartita) return;
@@ -735,23 +740,24 @@ async function parlaCon(n) {
   // interrotta (cambio di zona, morte, nuova partita): niente premio, si potrà riparlare
   if (!ok || M !== W || !G.inPartita) { if (M === W) n.parlato = false; return; }
   const sbagli = esitoDialogo().sbagli, custode = !!n.d.custode && n.lapide && !n.lapide.risolta;
-  const premio = custode ? Math.max(50, 200 - 50 * sbagli) : 50;
+  const premio = custode ? 200 : 50;                 // gli sbagli hanno già tolto i loro punti, uno per uno
   G.punti += premio;
   if (custode) { const p = schermo(n.x, n.y - 2.8); hud.volante(sbagli ? `+${premio}` : `Parole giuste! +${premio}`, p.x, p.y, 'p'); }
   salva();
   if ((custode || n.d.apre) && n.lapide && !n.lapide.risolta) risolviLapide(n.lapide);
 }
-/* una risposta sbagliata a chi si arrabbia: un colpo che fa male ma non uccide mai */
-function feritaDaParole(danno) {
-  if (!M || M.P.morto) return;
-  const P = M.P; P.energia = Math.max(1, P.energia - danno); P.lampo = 0.3;
-  M.scossa = Math.max(M.scossa || 0, 0.35); sfx('ferito');
-  const p = schermo(P.x, P.y - 2); hud.volante(`−${danno}`, p.x, p.y, 'm');
+/* una risposta sbagliata non fa male: toglie punti (la domanda torna riformulata, vedi dialogo.js) */
+const PENA_RISPOSTA = 50;
+function penaRisposta() {
+  if (!M) return;
+  const tolti = Math.min(PENA_RISPOSTA, G.punti); G.punti -= tolti;
+  sfx('sbagliato');
+  const p = schermo(M.P.x, M.P.y - 2.4); hud.volante(`Risposta sbagliata −${PENA_RISPOSTA} punti`, p.x, p.y, 'm');
 }
 async function conversa(righe) {
   if (G.modo !== 'gioco') return parla(righe);
   cambiaModo('dialogo');
-  const ok = await parla(righe, { blocca: true, ferisci: feritaDaParole });
+  const ok = await parla(righe, { blocca: true, punisci: penaRisposta });
   if (G.modo === 'dialogo') cambiaModo('gioco');
   return ok;
 }

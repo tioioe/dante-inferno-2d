@@ -16,7 +16,7 @@ import { input } from './input.js';
 import { sfx } from './audio.js';
 import { clamp, rnd, sgn } from './util.js';
 
-export const PUNTI = { perDanno: -3, caduta: -100 };
+export const PUNTI = { perDanno: -3, caduta: -50 };      // caduta: un salto sbagliato (si torna al punto sicuro)
 export const POZIONI_MAX = 3;      // un colpo da 10 di energia costa 30 punti
 
 export class Mondo {
@@ -32,8 +32,16 @@ export class Mondo {
     const P = this.P = new Giocatore(this);
     const me = this;
     this.eventi = {
-      danno(n, causa) { me.cb.punti(causa === 'caduta' ? PUNTI.caduta : Math.round(n * PUNTI.perDanno), causa === 'caduta' ? 'caduta' : 'colpo ricevuto', P.x, P.y - 2); me.scossa = Math.max(me.scossa, 0.25); me.sangue(P.x, P.y - 1.1, 10); me.fermo = Math.max(me.fermo, 0.05); },
+      danno(n, causa) { me.cb.punti(causa === 'caduta' ? PUNTI.caduta : Math.round(n * PUNTI.perDanno), causa === 'caduta' ? 'caduta' : 'colpo ricevuto', P.x, P.y - 2); me.scossa = Math.max(me.scossa, 0.25); if (causa !== 'caduta') me.sangue(P.x, P.y - 1.1, 10); me.fermo = Math.max(me.fermo, 0.05); },
       morte(causa) { me.scossa = 0.5; me.cb.morte(causa); },
+      // un salto sbagliato: Dante torna all'ultimo punto sicuro (giocatore.js inciampa)
+      inciampo(causa, da) {
+        me.liv.ripristinaCrolli(); me.crolli.clear();          // i pavimenti crollati tornano: la via resta aperta
+        me.effetto({ tipo: 'anello', x: P.x, y: P.y - 0.9, vita: 0.45, max: 0.45, r0: 0.2, r1: 1.6, col: '255,220,170' });
+        for (let i = 0; i < 24; i++) me.part.push({ x: P.x + rnd(-0.4, 0.4), y: P.y - rnd(0.1, 1.7), vx: rnd(-1, 1), vy: rnd(-2.5, -0.5), vita: rnd(0.4, 0.9), max: 0.9, col: '255,215,160', r: rnd(0.02, 0.05), g: -1, add: 1 });
+        if (me.guida) me.guida.torna(P.x, P.y);
+        me.cb.inciampo && me.cb.inciampo(causa, da);
+      },
       azione() { return me.azione(); },
       bevi() { return me.bevi(); },
       fendente(hx, hy, dir, forza, tipo, muto) { return me.fendente(hx, hy, dir, forza, tipo, muto); },
@@ -115,6 +123,16 @@ export class Mondo {
       parlati: this.personaggi.filter(n => n.parlato).map(n => n.i),
       bracieri: this.decori.filter(d => d.tipo === 'braciere' && d.acceso).map(d => d.id)
     };
+  }
+  /* una trappola che scatta vicino a (x, y): lì non è un buon punto dove tornare dopo un salto sbagliato */
+  trappolaVicina(x, y) {
+    for (const t of this.trappole) {
+      const dx = Math.abs(t.x - x);
+      if (t.tipo === 'stalattite') { if (dx < 1.6 && t.cy < y && y - t.cy < 10) return true; continue; }
+      if (t.tipo === 'macigno') { if (Math.abs(t.y - y) < 2 && Math.abs(t.x0 - x) < 12) return true; continue; }
+      if (dx < 2.2 && Math.abs(t.cy - y) < 3) return true;
+    }
+    return false;
   }
   nemicoVicino(x, y, r) { let b = null, bd = r; for (const n of this.nemici) { if (n.morto) continue; const d = Math.abs(n.x - x); if (d < bd && Math.abs(n.y - (n.def.vola ? y - 1.2 : y)) < 1.6) { bd = d; b = n; } } return b; }
 
@@ -238,6 +256,7 @@ export class Mondo {
     const P = this.P, L = this.liv;
     for (let i = this.effetti.length - 1; i >= 0; i--) { const e = this.effetti[i]; e.vita -= dt; if (e.vita <= 0) this.effetti.splice(i, 1); }
     P.passo(dt);
+    P.segnaSicuro();
     // l'arena del guardiano è chiusa da mura di fuoco
     if (this.boss && this.boss.chiusa > 0.2 && !P.morto) {
       const A = this.boss.arena;
@@ -251,9 +270,9 @@ export class Mondo {
     if (this.zona.vento) this.bufera(dt);
     // trappole della griglia: spuntoni fissi, fiume/lava
     if (!P.morto && P.stato !== 'risorge') {
-      if (L.tocca(P.x - P.hw * 0.6, P.y - 0.45, P.x + P.hw * 0.6, P.y - 0.02, '^')) { this.sangue(P.x, P.y - 0.5, 16); P.muori('spuntoni'); }
-      else if (L.tocca(P.x - P.hw, P.y - 0.35, P.x + P.hw, P.y + 0.02, '~')) { P.muori({ lava: 'lava', sangue: 'sangue', pece: 'pece', palude: 'palude', fango: 'palude' }[this.zona.liquido] || 'fiume'); for (let i = 0; i < 20; i++) this.part.push({ x: P.x + rnd(-0.5, 0.5), y: P.y, vx: rnd(-2, 2), vy: rnd(-5, -2), vita: rnd(0.4, 0.9), max: 0.9, col: this.zona.liquido === 'lava' ? '255,120,30' : '120,150,170', r: rnd(0.04, 0.08), g: 16 }); }
-      else if (P.y > L.h + 2) P.muori('abisso');
+      if (L.tocca(P.x - P.hw * 0.6, P.y - 0.45, P.x + P.hw * 0.6, P.y - 0.02, '^')) { this.sangue(P.x, P.y - 0.5, 16); P.inciampa('spuntoni'); }
+      else if (L.tocca(P.x - P.hw, P.y - 0.35, P.x + P.hw, P.y + 0.02, '~')) { const px = P.x, py = P.y; P.inciampa({ lava: 'lava', sangue: 'sangue', pece: 'pece', palude: 'palude', fango: 'palude' }[this.zona.liquido] || 'fiume'); for (let i = 0; i < 20; i++) this.part.push({ x: px + rnd(-0.5, 0.5), y: py, vx: rnd(-2, 2), vy: rnd(-5, -2), vita: rnd(0.4, 0.9), max: 0.9, col: this.zona.liquido === 'lava' ? '255,120,30' : '120,150,170', r: rnd(0.04, 0.08), g: 16 }); }
+      else if (P.y > L.h + 2) P.inciampa('abisso');
     }
     // pavimenti che crollano
     if (P.aTerra && !P.morto) {

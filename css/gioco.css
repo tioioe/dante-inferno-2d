@@ -285,8 +285,9 @@ input[type=range]{width:180px;accent-color:#c88a40}
 #qchiedi:hover:not(:disabled){border-color:#cfe0ff;box-shadow:0 0 14px rgba(120,160,230,.5)}
 #qchiedi:disabled{opacity:.4}
 #qrisp button.tolta{opacity:.28;text-decoration:line-through;pointer-events:none}
-#luaiuto{position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:44;max-width:min(640px,90vw);text-align:center;opacity:0;transition:opacity .4s;font:italic 18px/1.4 var(--f-body);color:#dfe8f4;text-shadow:0 0 10px #000,0 2px 3px #000}
+#luaiuto{position:relative;margin:4px auto 0;z-index:44;max-width:min(640px,90vw);padding:4px 14px;border-radius:6px;background:rgba(4,6,12,.55);text-align:center;opacity:0;transition:opacity .4s;font:italic 18px/1.4 var(--f-body);color:#dfe8f4;text-shadow:0 0 10px #000,0 2px 3px #000}
 #luaiuto.on{opacity:1}
+#luaiuto em{font-style:normal;font-weight:700;color:#ff8a70;margin-left:6px}
 #luaiuto b{font:700 11px var(--f-label);font-style:normal;letter-spacing:.3em;color:#a8c4e8;margin-right:8px}
 .ala3d:disabled{opacity:.3;filter:grayscale(1)}
 /* i versi del nastro mentre si gioca: più piccoli, in basso a sinistra */
